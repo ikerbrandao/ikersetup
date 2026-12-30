@@ -63,17 +63,25 @@ impl Drop for Tela {
     }
 }
 
+/// A tecla apertada, se o evento for esse. Ctrl+C vale como Esc.
+fn tecla_apertada(evento: &Event) -> Option<KeyCode> {
+    match evento {
+        Event::Key(tecla) if tecla.kind != KeyEventKind::Release => {
+            let ctrl_c =
+                tecla.code == KeyCode::Char('c') && tecla.modifiers.contains(KeyModifiers::CONTROL);
+            Some(if ctrl_c { KeyCode::Esc } else { tecla.code })
+        }
+        _ => None,
+    }
+}
+
 /// Espera a próxima tecla (ou mudança no tamanho da janela, que dá `None`).
 fn proxima_tecla() -> io::Result<Option<KeyCode>> {
     loop {
-        match event::read()? {
-            Event::Key(tecla) if tecla.kind != KeyEventKind::Release => {
-                let ctrl_c = tecla.code == KeyCode::Char('c')
-                    && tecla.modifiers.contains(KeyModifiers::CONTROL);
-                return Ok(Some(if ctrl_c { KeyCode::Esc } else { tecla.code }));
-            }
-            Event::Resize(..) => return Ok(None),
-            _ => {}
+        let evento = event::read()?;
+        let tecla = tecla_apertada(&evento);
+        if tecla.is_some() || matches!(evento, Event::Resize(..)) {
+            return Ok(tecla);
         }
     }
 }
@@ -297,20 +305,21 @@ pub fn aplicar(mut escolhidos: Vec<usize>) -> io::Result<bool> {
 pub fn esperar_clique(aconteceu: impl Fn() -> bool) -> bool {
     println!("  Nas Configurações que abriram, clique em \"Definir padrão\" para o Chrome.");
     println!("  Esperando... (Enter pula)");
-    let Ok(_teclado) = Teclado::ler() else {
-        return false;
-    };
-    loop {
-        if aconteceu() {
-            return true;
-        }
-        match event::poll(Duration::from_millis(500)) {
-            Ok(false) => {}
-            Ok(true) => match proxima_tecla() {
-                Ok(Some(KeyCode::Enter | KeyCode::Esc)) | Err(_) => return false,
-                Ok(_) => {}
-            },
-            Err(_) => return false,
+    esperar_ou_pular(aconteceu).unwrap_or(false)
+}
+
+fn esperar_ou_pular(aconteceu: impl Fn() -> bool) -> io::Result<bool> {
+    let _teclado = Teclado::ler()?;
+    // Um Enter apertado durante as instalações não deve pular esta etapa.
+    while event::poll(Duration::ZERO)? {
+        event::read()?;
+    }
+    while !aconteceu() {
+        if event::poll(Duration::from_millis(500))?
+            && matches!(tecla_apertada(&event::read()?), Some(KeyCode::Enter | KeyCode::Esc))
+        {
+            return Ok(false);
         }
     }
+    Ok(true)
 }
