@@ -1,0 +1,72 @@
+name: Sondar (temporário)
+on: { push: { branches: ["claude/**"] } }
+permissions: { contents: read }
+jobs:
+  discord:
+    strategy:
+      fail-fast: false
+      matrix: { id: [Discord.Discord, Discord.Discord.arm64] }
+    runs-on: windows-11-arm
+    timeout-minutes: 8
+    steps:
+      - run: |
+          if (-not (Get-Command winget -ErrorAction Ignore)) { Install-Module Microsoft.WinGet.Client -Force -Scope CurrentUser; Repair-WinGetPackageManager -Latest -Force }
+          "$env:LOCALAPPDATA\Microsoft\WindowsApps" >> $env:GITHUB_PATH
+      - run: |
+          winget show --exact --id ${{ matrix.id }} --source winget --accept-source-agreements | Select-String 'Version:|Architecture|Url|Date'
+          $p = Start-Process winget -ArgumentList 'install --exact --id ${{ matrix.id }} --source winget --silent --disable-interactivity --accept-package-agreements --accept-source-agreements' -PassThru -RedirectStandardOutput o.txt
+          foreach ($i in 1..9) {
+            Start-Sleep 10
+            "--- $($i * 10)s saiu=$($p.HasExited) codigo=$($p.ExitCode)"
+            Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'discord|update|squirrel|setup' } | ForEach-Object { "   $($_.ProcessId) <- $($_.ParentProcessId) $($_.CommandLine)" }
+            if ($p.HasExited) { break }
+          }
+          Get-Process | Where-Object MainWindowTitle | ForEach-Object { "janela: $($_.ProcessName): $($_.MainWindowTitle)" }
+          Get-Content o.txt | Select-Object -Last 5
+          Get-ChildItem $env:LOCALAPPDATA\Discord, $env:APPDATA\discord, $env:LOCALAPPDATA\SquirrelTemp -ErrorAction Ignore | ForEach-Object FullName
+          Get-Content $env:LOCALAPPDATA\SquirrelTemp\*.log, $env:LOCALAPPDATA\Discord\*.log -ErrorAction Ignore | Select-Object -Last 25
+          exit 0
+  sobras:
+    strategy:
+      fail-fast: false
+      matrix: { quem: [steam, epic, firefox] }
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - run: |
+          $w = '--source', 'winget', '--silent', '--disable-interactivity', '--accept-source-agreements'
+          function Ver($pastas) { Get-ChildItem $pastas -Depth 2 -Force -ErrorAction Ignore | Select-Object -First 60 | ForEach-Object { "   $($_.FullName) $($_.Length)" } }
+          switch ('${{ matrix.quem }}') {
+            steam {
+              winget install --exact --id Valve.Steam @w --accept-package-agreements | Select-Object -Last 1
+              Get-ItemProperty 'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\Steam' | Format-List *Uninstall*
+              Start-Process "${env:ProgramFiles(x86)}\Steam\steam.exe"; Start-Sleep 40
+              "acl"; (Get-Acl "${env:ProgramFiles(x86)}\Steam").AccessToString
+              Get-Process steam* | Stop-Process -Force; Start-Sleep 2
+              $t = Get-Date; Start-Process "${env:ProgramFiles(x86)}\Steam\uninstall.exe" -ArgumentList '/S' -Wait
+              "desinstalador voltou em $(((Get-Date) - $t).TotalSeconds)s"; Start-Sleep 10
+              "sobrou"; Ver "${env:ProgramFiles(x86)}\Steam", "$env:LOCALAPPDATA\Steam", "$env:LOCALAPPDATA\CEF"
+              reg query HKCU\Software\Valve /s
+            }
+            epic {
+              winget install --exact --id EpicGames.EpicGamesLauncher @w --accept-package-agreements | Select-Object -Last 1
+              Start-Process (Get-ChildItem "$env:ProgramFiles\Epic Games", "${env:ProgramFiles(x86)}\Epic Games" -Recurse -Filter EpicGamesLauncher.exe -ErrorAction Ignore | Where-Object FullName -match 'Win64' | Select-Object -First 1).FullName; Start-Sleep 40
+              Get-Process epic* | Stop-Process -Force; Start-Sleep 2
+              $t = Get-Date; winget uninstall --exact --id EpicGames.EpicGamesLauncher @w | Select-Object -Last 1
+              "desinstalador voltou em $(((Get-Date) - $t).TotalSeconds)s"; Start-Sleep 5
+              "sobrou"; Ver "${env:ProgramFiles(x86)}\Epic Games", "$env:ProgramFiles\Epic Games", "$env:ProgramData\Epic", "$env:LOCALAPPDATA\CEF", "$env:LOCALAPPDATA\UnrealEngine", "$env:LOCALAPPDATA\UnrealEngineLauncher", "$env:LOCALAPPDATA\EpicGamesLauncher"
+              reg query 'HKCU\Software\Epic Games' /s
+              winget list epic --accept-source-agreements
+            }
+            firefox {
+              Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Mozilla*' | Format-List DisplayName, *Uninstall*
+              $t = Get-Date; Start-Process "$env:ProgramFiles\Mozilla Firefox\uninstall\helper.exe" -ArgumentList '/S' -Wait
+              "desinstalador voltou em $(((Get-Date) - $t).TotalSeconds)s; existe: $(Test-Path "$env:ProgramFiles\Mozilla Firefox\firefox.exe")"
+              foreach ($i in 1..15) { if (-not (Test-Path "$env:ProgramFiles\Mozilla Firefox\firefox.exe")) { "saiu em $i s"; break }; Start-Sleep 1 }
+              Ver "$env:ProgramFiles\Mozilla Firefox"
+              winget install --exact --id Mozilla.Firefox.pt-BR @w --accept-package-agreements
+              winget list firefox --accept-source-agreements
+              winget list --exact --id Mozilla.Firefox.pt-BR --accept-source-agreements
+            }
+          }
+          exit 0
