@@ -30,7 +30,7 @@ jobs:
             [void][Win.Foco]::GetWindowThreadProcessId([Win.Foco]::GetForegroundWindow(), [ref]$id)
             $dono = Get-Process -Id $id
             "foco: $($dono.ProcessName)"
-            if ($dono.ProcessName -notmatch 'WWAHost|CloudExperienceHost|OOBE|ApplicationFrameHost') { break }
+            if ($dono.ProcessName -notmatch 'WWAHost|CloudExperienceHost|OOBE|ApplicationFrameHost|SearchHost|StartMenu') { break }
             Stop-Process $dono -Force
             Start-Sleep 1
           }
