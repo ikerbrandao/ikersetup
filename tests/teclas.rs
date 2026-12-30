@@ -213,15 +213,10 @@ fn fecha_os_pares_em_qualquer_layout() {
     let editor = Editor::abrir();
 
     let residente = Residente::iniciar();
-    for (id, digitados) in [
-        (EUA, &["(", "[", "{", "\"", "'"][..]),
-        (ABNT2, &["(", "[", "{", "\"", "'"][..]),
-        (EUA_INTERNACIONAL, &["(", "[", "{"][..]),
-    ] {
+    for (id, digitados) in [(EUA, "([{\"'"), (ABNT2, "([{\"'"), (EUA_INTERNACIONAL, "([{")] {
         let layout = usar_layout(&editor, id);
-        for abre in digitados {
-            let par = pares::PARES.iter().find(|par| abre.starts_with(par.abre)).unwrap();
-            let (abre, fecha) = (par.abre, par.fecha);
+        for abre in digitados.chars() {
+            let fecha = pares::PARES.iter().find(|par| par.abre == abre).unwrap().fecha;
             assert_eq!(
                 editor.digitar(&eventos_de(&abre.to_string(), layout), Ritmo::Normal),
                 (format!("{abre}{fecha}"), (1, 1)),
