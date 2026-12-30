@@ -10,7 +10,11 @@ permissions:
 
 jobs:
   testar:
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        windows: [windows-11-arm, windows-latest]
+    runs-on: ${{ matrix.windows }}
     steps:
       - uses: actions/checkout@v4
       - run: cargo fmt --check
