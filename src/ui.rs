@@ -11,8 +11,8 @@ use crossterm::{
     execute, queue,
     style::{Attribute, Color, Print, ResetColor, SetAttribute, SetForegroundColor},
     terminal::{
-        self, Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode,
-        enable_raw_mode,
+        self, Clear, ClearType, DisableLineWrap, EnableLineWrap, EnterAlternateScreen,
+        LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
     },
 };
 
@@ -51,14 +51,15 @@ struct Tela(#[allow(dead_code)] Teclado);
 impl Tela {
     fn abrir() -> io::Result<Self> {
         let teclado = Teclado::ler()?;
-        execute!(stdout(), EnterAlternateScreen, Hide)?;
+        // Em janela estreita, cortar uma linha estraga menos que quebrá-la.
+        execute!(stdout(), EnterAlternateScreen, DisableLineWrap, Hide)?;
         Ok(Self(teclado))
     }
 }
 
 impl Drop for Tela {
     fn drop(&mut self) {
-        let _ = execute!(stdout(), Show, LeaveAlternateScreen);
+        let _ = execute!(stdout(), Show, EnableLineWrap, LeaveAlternateScreen);
     }
 }
 
