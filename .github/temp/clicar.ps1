@@ -6,9 +6,9 @@ for ($i = 0; $i -lt 20; $i++) {
   $janela = $raiz.FindAll('Children', $todos) | ? { $_.Current.Name -match 'Settings|Configura' } | select -First 1
   if (-not $janela) { continue }
   $itens = $janela.FindAll('Descendants', $todos)
-  $botao = $itens | ? { $_.Current.Name -match '^Set default' -and $_.Current.ControlType.ProgrammaticName -match 'Button' } | select -First 1
+  $botao = $itens | ? { $_.Current.Name -match '^(Set default|Make Google Chrome)' -and $_.Current.ControlType.ProgrammaticName -match 'Button' } | select -First 1
   if ($botao) { break }
 }
 "janela: $($janela.Current.Name); botao: $($botao.Current.Name)"
-($itens | % { $_.Current.Name } | ? { $_ } | select -Unique -First 40) -join ' | '
+$itens | ? { $_.Current.Name -match 'default' } | select -First 6 | % { "  $($_.Current.ControlType.ProgrammaticName): $($_.Current.Name)" }
 if ($botao) { $botao.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); 'cliquei' }

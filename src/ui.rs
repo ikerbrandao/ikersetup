@@ -232,8 +232,8 @@ fn desenhar_teclas(
         "  Digite a abertura e o par se fecha sozinho, com o cursor no meio.",
     )?;
     linha(&mut saida, APAGADO, "")?;
-    let nota = if ligadas { "rodando" } else { "nada instalado neste computador" };
-    caixa(&mut saida, foco == 0, ligadas, "Ligadas, e iniciam com o Windows", &format!(" {nota}"))?;
+    let nota = if ligadas { "e iniciam com o Windows" } else { "nada instalado neste computador" };
+    caixa(&mut saida, foco == 0, ligadas, "Ligadas", nota)?;
     linha(&mut saida, APAGADO, "")?;
     for (i, par) in PARES.iter().enumerate() {
         let nome = format!("{} {}   {}", par.abre, par.fecha, par.nome);
