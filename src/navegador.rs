@@ -7,7 +7,7 @@
 use std::ptr::{null, null_mut};
 
 use windows_sys::Win32::UI::{
-    Shell::{ASSOCF_NONE, ASSOCSTR_PROGID, AssocQueryStringW, ShellExecuteW},
+    Shell::{ASSOCF_IS_PROTOCOL, ASSOCSTR_PROGID, AssocQueryStringW, ShellExecuteW},
     WindowsAndMessaging::SW_SHOWNORMAL,
 };
 
@@ -41,7 +41,7 @@ pub fn chrome_e_padrao() -> bool {
     let mut tamanho = programa.len() as u32;
     let codigo = unsafe {
         AssocQueryStringW(
-            ASSOCF_NONE,
+            ASSOCF_IS_PROTOCOL,
             ASSOCSTR_PROGID,
             https.as_ptr(),
             null(),

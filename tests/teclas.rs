@@ -18,7 +18,7 @@ use windows_sys::Win32::{
         Input::KeyboardAndMouse::{
             GetAsyncKeyState, GetKeyboardLayout, HKL, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT,
             KEYEVENTF_KEYUP, KLF_ACTIVATE, LoadKeyboardLayoutW, MAPVK_VK_TO_VSC, MapVirtualKeyExW,
-            SendInput, SetFocus, VK_LSHIFT, VK_OEM_7, VkKeyScanExW,
+            SendInput, SetFocus, VK_LSHIFT, VK_MENU, VK_OEM_7, VkKeyScanExW,
         },
         WindowsAndMessaging::{
             CreateWindowExW, DispatchMessageW, ES_MULTILINE, GetForegroundWindow, GetWindowTextW,
@@ -62,7 +62,12 @@ impl Editor {
         let inicio = Instant::now();
         while unsafe { GetForegroundWindow() } != janela {
             assert!(inicio.elapsed() < Duration::from_secs(5), "a janela não ganhou o foco");
-            unsafe { SetForegroundWindow(janela) };
+            // O Windows só cede o foco a quem acabou de receber uma tecla.
+            let alt = apertar(VK_MENU, false, null_mut());
+            unsafe {
+                SendInput(alt.len() as u32, alt.as_ptr(), size_of::<INPUT>() as i32);
+                SetForegroundWindow(janela);
+            }
             editor.processar(50);
         }
         unsafe { SetFocus(janela) };
