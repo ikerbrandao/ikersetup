@@ -22,8 +22,18 @@ jobs:
       # Na imagem do Windows 11, a tela de boas-vindas segura o foco do teclado.
       - name: Fechar a tela de boas-vindas
         run: |
-          Get-Process | Where-Object MainWindowTitle | Format-Table ProcessName, MainWindowTitle
-          Get-Process WWAHost, WWAHostNative, CloudExperienceHostBroker, UserOOBEBroker -ErrorAction Ignore | Stop-Process -Force
+          Add-Type -Namespace Win -Name Foco -MemberDefinition '
+            [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+            [DllImport("user32.dll")] public static extern int GetWindowThreadProcessId(IntPtr janela, out int processo);'
+          foreach ($i in 1..5) {
+            $id = 0
+            [void][Win.Foco]::GetWindowThreadProcessId([Win.Foco]::GetForegroundWindow(), [ref]$id)
+            $dono = Get-Process -Id $id
+            "foco: $($dono.ProcessName)"
+            if ($dono.ProcessName -notmatch 'WWAHost|CloudExperienceHost|OOBE|ApplicationFrameHost') { break }
+            Stop-Process $dono -Force
+            Start-Sleep 1
+          }
       - run: cargo test --locked
 
   empacotar:
