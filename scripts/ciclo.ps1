@@ -5,6 +5,9 @@ param([Parameter(Mandatory)][string]$Lista)
 
 if (-not $env:GITHUB_ACTIONS) { throw 'este teste apaga programas e dados; so roda no GitHub Actions' }
 $itens = $Lista -split ' '
+# Nas maquinas ARM do GitHub, o instalador do proprio Discord quebra no fim e abre uma
+# janela de erro, que ninguem fecharia (o Discord fica instalado e abre).
+if ($env:RUNNER_ARCH -eq 'ARM64') { $itens = @($itens | Where-Object { $_ -ne 'discord' }) }
 $personalizar = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
 $explorer = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'
 $areaDeTrabalho = [Environment]::GetFolderPath('Desktop')

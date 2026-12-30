@@ -76,11 +76,14 @@ impl Programa {
         let rastros: Vec<&Rastro> = self.rastros.iter().filter(|r| nosso.tem(r)).collect();
         // Pela pasta também: o Tor Browser, por exemplo, roda como firefox.exe.
         let pastas: Vec<PathBuf> = rastros.iter().filter_map(|r| r.caminho().ok()).collect();
-        processos::fechar(|executavel| {
-            let nome = executavel.file_name().unwrap_or_default();
-            self.processos.iter().any(|processo| nome.eq_ignore_ascii_case(processo))
-                || pastas.iter().any(|pasta| executavel.starts_with(pasta))
-        });
+        let fechar = || {
+            processos::fechar(|executavel| {
+                let nome = executavel.file_name().unwrap_or_default();
+                self.processos.iter().any(|processo| nome.eq_ignore_ascii_case(processo))
+                    || pastas.iter().any(|pasta| executavel.starts_with(pasta))
+            });
+        };
+        fechar();
         let achou = match (&self.remocao, self.winget()) {
             _ if !nosso.instalado => true,
             (Remocao::Pasta(_), _) => true,
@@ -91,6 +94,8 @@ impl Programa {
             (Remocao::PelaOrigem, Some(id)) => winget::desinstalar(id)?,
             (Remocao::PelaOrigem, None) => rscode::desinstalar().map(|()| true)?,
         };
+        // O desinstalador do Firefox abre o próprio Firefox, que recriaria o perfil.
+        fechar();
         // Se um não sair, os outros ainda saem.
         let falhas: Vec<String> = rastros
             .iter()

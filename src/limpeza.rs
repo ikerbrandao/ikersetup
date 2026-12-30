@@ -28,7 +28,7 @@ impl Item {
                 let deixou = programa.rastros.iter().any(|r| nosso.tem(r) && r.existe());
                 match (nosso.instalado, deixou) {
                     (true, _) => Some("desinstalar e apagar logins e dados"),
-                    (false, true) => Some("já existia: só apagar logins e dados"),
+                    (false, true) => Some("só apagar logins e dados"),
                     (false, false) => None,
                 }
             }

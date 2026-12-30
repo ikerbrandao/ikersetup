@@ -52,7 +52,8 @@ Tecle **O** no menu para ver os opcionais. Eles começam desmarcados:
 **Sempre a versão mais recente, para o processador certo.** Nenhuma versão fica gravada no
 Iker Setup: quem escolhe, na hora, é o winget. Em computadores com processador ARM ele prefere
 a versão ARM. Tor Browser, Steam, Epic Games e OBS só existem para x64, e lá o Windows 11 os
-roda por emulação.
+roda por emulação. O instalador do Discord pode mostrar um erro no fim em computadores ARM;
+feche a janela, que ele fica instalado mesmo assim.
 
 **Chrome como padrão pede um clique.** O Windows não deixa nenhum programa trocar o
 navegador padrão sozinho. O Iker Setup abre as Configurações na página do Chrome e
@@ -98,11 +99,12 @@ Ele mostra o que vai desfazer, deixa desmarcar e pede confirmação. O que ele f
 O Iker Setup anota o que existia antes de mexer. Programa, pasta ou credencial que já estava
 lá fica. Mas o que aparecer **depois** nas pastas desses programas é apagado, mesmo que seja do
 dono: se ele também usou algum, desmarque. Os jogos baixados pela Steam saem junto com ela.
+Firefox e Steam pedem permissão de administrador de novo na saída.
 
 Fica para você conferir à mão:
 
 - sua conta num navegador que já existia no computador (remova o seu perfil);
-- arquivos em Downloads e chaves em `.ssh`;
+- arquivos em Downloads, chaves em `.ssh` e jogos baixados pela Epic Games;
 - o que foi instalado com a versão 0.1.0, que ainda não anotava nada.
 
 Por fim, remova o próprio Iker Setup com `winget uninstall --id IkerBrandao.IkerSetup` ou, se
@@ -111,6 +113,9 @@ usou o `install.ps1`:
 ```powershell
 irm https://raw.githubusercontent.com/ikerbrandao/ikersetup/main/uninstall.ps1 | iex
 ```
+
+Ficam só restos sem nada pessoal, como componentes da Microsoft que os programas trazem e
+pastas de configuração vazias.
 
 ## Desenvolvimento
 

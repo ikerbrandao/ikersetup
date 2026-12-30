@@ -101,7 +101,7 @@ jobs:
         run: scripts/ciclo.ps1 '${{ matrix.itens }}'
       - name: Remover pelo winget
         run: |
-          winget uninstall --id IkerBrandao.IkerSetup --disable-interactivity
+          winget uninstall --id IkerBrandao.IkerSetup --disable-interactivity --accept-source-agreements
           if ($LASTEXITCODE -or (Get-Command ikersetup -ErrorAction Ignore)) { exit 1 }
       - name: Instalar pelo install.ps1
         shell: powershell # a versão 5.1, que vem com o Windows

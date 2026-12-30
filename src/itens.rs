@@ -206,7 +206,6 @@ pub static ITENS: [Item; 16] = [
         OPCIONAIS,
         "Discord",
         Programa {
-            // No ARM, o instalador comum trava.
             origem: Origem::WingetPorProcessador {
                 x64: "Discord.Discord",
                 arm: "Discord.Discord.arm64",
