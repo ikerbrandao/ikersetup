@@ -83,6 +83,9 @@ impl Item {
                 }
             },
             Acao::RsCode if rscode::instalado() => return Ok(Desfecho::JaEstava),
+            Acao::RsCode if sistema::processador_arm() => {
+                return Ok(Desfecho::Atencao("ainda não tem versão para Windows ARM".to_string()));
+            }
             Acao::RsCode => rscode::instalar()?,
             Acao::ChromePadrao if !navegador::chrome_instalado() => {
                 return Err("o Chrome não está instalado".to_string());

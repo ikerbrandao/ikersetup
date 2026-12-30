@@ -43,7 +43,8 @@ espera você clicar em "Definir padrão".
 
 **O RS Code vem do GitHub.** O [VS Code reescrito em Rust](https://github.com/rokartur/rscode)
 ainda não está no winget. O Iker Setup baixa a versão mais recente do repositório oficial e
-só instala se a assinatura digital for a do autor.
+só instala se a assinatura digital for a do autor. Em computadores com processador ARM ele é
+pulado, porque o projeto só publica para x64.
 
 ## Teclas inteligentes
 

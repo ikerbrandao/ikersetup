@@ -15,6 +15,8 @@ const PERSONALIZAR: &str = r"Software\Microsoft\Windows\CurrentVersion\Themes\Pe
 const EXPLORER: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
 const VERSAO: &str = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion";
 
+const AMBIENTE: &str = r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment";
+
 const PRIMEIRO_WINDOWS_11: u32 = 22000;
 
 pub fn tema_escuro_ativo() -> bool {
@@ -34,6 +36,12 @@ pub fn windows_11() -> bool {
     ler_texto(Raiz::Maquina, VERSAO, "CurrentBuildNumber")
         .and_then(|build| build.parse::<u32>().ok())
         .is_some_and(|build| build >= PRIMEIRO_WINDOWS_11)
+}
+
+/// Se o processador é ARM. A variável de ambiente não serve: para um programa
+/// x64 emulado, como este, ela diz AMD64.
+pub fn processador_arm() -> bool {
+    ler_texto(Raiz::Maquina, AMBIENTE, "PROCESSOR_ARCHITECTURE").as_deref() == Some("ARM64")
 }
 
 /// Centralizada é o padrão do Windows 11, então sem valor salvo ela já está.
