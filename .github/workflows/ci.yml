@@ -56,6 +56,7 @@ jobs:
         windows: [windows-11-arm, windows-latest]
     runs-on: ${{ matrix.windows }}
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: dist
@@ -89,16 +90,14 @@ jobs:
           if ((ikersetup teclas status) -ne 'ligadas') { exit 1 }
       - name: Aparência e programas
         run: |
-          ikersetup aplicar tema barra chrome teclas
+          ikersetup aplicar tema barra gh claude-code claude vscode chrome teclas
           if ($LASTEXITCODE) { exit 1 }
-      - uses: actions/checkout@v4
-        with: { clean: false, path: repo }
-      - name: Roteiro (temporário)
-        working-directory: repo
+      - name: Instalar pelo install.ps1
+        shell: powershell # a versão 5.1, que vem com o Windows
         run: |
-          (Get-CimInstance Win32_OperatingSystem | % { "$($_.Caption) $($_.BuildNumber)" })
-          $c = Start-Process conhost.exe -ArgumentList 'powershell -NoProfile -ExecutionPolicy Bypass -File .github/temp/roteiro.ps1' -PassThru
-          for ($i = 0; $i -lt 60 -and -not (Test-Path tela-7-religadas.txt); $i++) { Start-Sleep 1 }
-          powershell -NoProfile -ExecutionPolicy Bypass -File .github/temp/clicar.ps1
-          $c.WaitForExit(15000) | Out-Null
-          Get-Content tela-*.txt -Encoding utf8
+          $script = (Get-Content install.ps1 -Raw).Replace(
+            'https://github.com/ikerbrandao/ikersetup/releases/latest/download', 'http://127.0.0.1:8000')
+          # Sem isto o script terminaria com o menu aberto, esperando uma tecla.
+          $script -replace '(?m)^ikersetup\s*$', 'ikersetup --version' | Invoke-Expression
+          if (-not (Test-Path "$env:LOCALAPPDATA\IkerSetup\bin\ikersetup.exe")) { exit 1 }
+          if ([Environment]::GetEnvironmentVariable('Path', 'User') -notlike '*IkerSetup\bin*') { exit 1 }
