@@ -99,7 +99,7 @@ Ele mostra o que vai desfazer, deixa desmarcar e pede confirmação. O que ele f
 O Iker Setup anota o que existia antes de mexer. Programa, pasta ou credencial que já estava
 lá fica. Mas o que aparecer **depois** nas pastas desses programas é apagado, mesmo que seja do
 dono: se ele também usou algum, desmarque. Os jogos baixados pela Steam saem junto com ela.
-Firefox e Steam pedem permissão de administrador de novo na saída.
+Firefox, Steam, OBS e outros pedem permissão de administrador de novo na saída.
 
 Fica para você conferir à mão:
 
