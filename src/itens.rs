@@ -91,7 +91,7 @@ impl Item {
                     return Ok(Desfecho::Atencao("falta clicar em \"Definir padrão\"".to_string()));
                 }
             }
-            Acao::Teclas if teclas::ligadas() => return Ok(Desfecho::JaEstava),
+            // Mesmo já ligadas, refaz: é assim que uma versão nova entra no lugar.
             Acao::Teclas => teclas::ligar().map_err(|e| e.to_string())?,
         }
         Ok(Desfecho::Feito)

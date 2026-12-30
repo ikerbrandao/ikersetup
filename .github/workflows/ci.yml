@@ -22,7 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Empacotar
-        run: scripts/empacotar.ps1 -UrlBase http://localhost:8000
+        run: scripts/empacotar.ps1 -UrlBase http://127.0.0.1:8000
       - uses: actions/upload-artifact@v4
         with:
           name: dist
@@ -52,8 +52,8 @@ jobs:
         run: |
           winget settings --enable LocalManifestFiles
           winget validate --manifest dist/winget
-          Start-Process python -ArgumentList '-m', 'http.server', '8000', '-d', 'dist' -WindowStyle Hidden
-          Start-Sleep 3
+          Start-Process python -ArgumentList '-m', 'http.server', '8000', '-b', '127.0.0.1', '-d', 'dist' -WindowStyle Hidden
+          Invoke-WebRequest http://127.0.0.1:8000/ -MaximumRetryCount 15 -RetryIntervalSec 1 | Out-Null
           winget install --manifest dist/winget --accept-package-agreements --accept-source-agreements --disable-interactivity
           if ($LASTEXITCODE) { exit 1 }
           "$env:LOCALAPPDATA\Microsoft\WinGet\Links" >> $env:GITHUB_PATH
@@ -81,6 +81,10 @@ jobs:
           [System.Windows.Forms.SendKeys]::SendWait('t'); Start-Sleep 2; Foto 3-teclas
           Start-Process 'ms-settings:defaultapps?registeredAppMachine=Google%20Chrome'
           Start-Sleep 10; Foto 4-chrome
+          if (Test-Path "$env:ProgramFiles\Windows Defender\MpCmdRun.exe") {
+            Expand-Archive dist/ikersetup-windows-x64.zip "$PWD\varredura" -Force
+            & "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -Scan -ScanType 3 -File "$PWD\varredura" -DisableRemediation
+          }
           Get-Process ikersetup-keys | Format-List WorkingSet64, PrivateMemorySize64, CPU
           Get-ItemProperty 'HKLM:\SOFTWARE\RegisteredApplications' | Out-String
           (Get-CimInstance Win32_OperatingSystem).Caption

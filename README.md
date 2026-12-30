@@ -81,6 +81,6 @@ O GitHub Actions cria a release com o zip e os manifestos do winget
 (`winget-manifestos.zip`). Extraia os manifestos e envie para o repositório da Microsoft:
 
 ```powershell
-winget install wingetcreate
+winget install Microsoft.WingetCreate
 wingetcreate submit <pasta dos manifestos>
 ```
