@@ -95,7 +95,7 @@ jobs:
           ikersetup teclas ligar
           if ((ikersetup teclas status) -ne 'ligadas') { exit 1 }
       - name: Aplicar, usar e limpar
-        run: scripts/ciclo.ps1 -Itens '${{ matrix.itens }}'
+        run: scripts/ciclo.ps1 '${{ matrix.itens }}'
       - name: Remover pelo winget
         run: |
           winget uninstall --id IkerBrandao.IkerSetup --disable-interactivity

@@ -37,6 +37,23 @@ irm https://raw.githubusercontent.com/ikerbrandao/ikersetup/main/install.ps1 | i
 O que já estiver instalado ou configurado fica como está. Alguns programas pedem
 permissão de administrador na hora de instalar.
 
+Tecle **O** no menu para ver os opcionais. Eles começam desmarcados:
+
+| Opcional | `ikersetup aplicar …` |
+| --- | --- |
+| Firefox (em português) | `firefox` |
+| Tor Browser | `tor` |
+| Codex, da OpenAI (no terminal) | `codex` |
+| Steam | `steam` |
+| Epic Games | `epic` |
+| Discord | `discord` |
+| OBS Studio | `obs` |
+
+**Sempre a versão mais recente, para o processador certo.** Nenhuma versão fica gravada no
+Iker Setup: quem escolhe, na hora, é o winget. Em computadores com processador ARM ele prefere
+a versão ARM. Tor Browser, Steam, Epic Games e OBS só existem para x64, e lá o Windows 11 os
+roda por emulação.
+
 **Chrome como padrão pede um clique.** O Windows não deixa nenhum programa trocar o
 navegador padrão sozinho. O Iker Setup abre as Configurações na página do Chrome e
 espera você clicar em "Definir padrão".
@@ -62,28 +79,60 @@ comando: `ikersetup teclas ligar`, `desligar` e `status`.
   elas ficam de fora, para você continuar conseguindo digitar `á`.
 - Não funcionam em janelas abertas como administrador, a menos que o `ikersetup` também
   tenha sido aberto assim.
-- Antes de devolver o computador, rode `ikersetup teclas desligar`: para o processo e
-  tira o arquivo e o início automático. Só depois desinstale o `ikersetup`.
+
+## Antes de devolver o computador
+
+Tecle **L** no menu ou use:
+
+```powershell
+ikersetup limpar
+```
+
+Ele mostra o que vai desfazer, deixa desmarcar e pede confirmação. O que ele faz:
+
+- desinstala os programas que o Iker Setup instalou, e só esses;
+- apaga os logins e dados deles, inclusive o acesso ao GitHub guardado no Windows;
+- devolve o tema e a barra de tarefas ao que eram;
+- desliga e remove as teclas inteligentes.
+
+O Iker Setup anota o que existia antes de mexer. Programa, pasta ou credencial que já estava
+lá fica. Mas o que aparecer **depois** nas pastas desses programas é apagado, mesmo que seja do
+dono: se ele também usou algum, desmarque. Os jogos baixados pela Steam saem junto com ela.
+
+Fica para você conferir à mão:
+
+- sua conta num navegador que já existia no computador (remova o seu perfil);
+- arquivos em Downloads e chaves em `.ssh`;
+- o que foi instalado com a versão 0.1.0, que ainda não anotava nada.
+
+Por fim, remova o próprio Iker Setup com `winget uninstall --id IkerBrandao.IkerSetup` ou, se
+usou o `install.ps1`:
+
+```powershell
+irm https://raw.githubusercontent.com/ikerbrandao/ikersetup/main/uninstall.ps1 | iex
+```
 
 ## Desenvolvimento
 
-Para incluir um programa, acrescente uma linha em `ITENS`, no arquivo `src/itens.rs`,
-com o ID dele no winget.
+Para incluir um programa, acrescente um item em `ITENS`, no arquivo `src/itens.rs`, com o ID
+dele no winget e as pastas onde ele guarda logins e dados (`rastros`), para o `limpar`.
 
 ```powershell
 cargo test                  # abre uma janela e digita nela; não mexa no teclado
 cargo run
 ```
 
-Para publicar uma versão, ajuste `version` no `Cargo.toml` e envie a tag:
+Para publicar uma versão, ajuste `version` no `Cargo.toml` e crie a release no GitHub com a tag
+`v` + versão (por exemplo, `v0.2.0`). O GitHub Actions testa, anexa o zip e os manifestos do
+winget, e envia a versão ao repositório da Microsoft, que a revisa antes de liberar.
 
-```powershell
-git tag v0.1.0
-git push origin v0.1.0
-```
+O envio ao winget só acontece se o segredo `WINGET_TOKEN` existir. Para criar, uma vez:
 
-O GitHub Actions cria a release com o zip e os manifestos do winget
-(`winget-manifestos.zip`). Extraia os manifestos e envie para o repositório da Microsoft:
+1. Em <https://github.com/settings/tokens>, gere um token **classic** só com a permissão
+   `public_repo` (o wingetcreate não aceita os "fine-grained").
+2. No repositório, em Settings > Secrets and variables > Actions, salve-o como `WINGET_TOKEN`.
+
+Sem o token, extraia `winget-manifestos.zip` da release e envie à mão:
 
 ```powershell
 winget install Microsoft.WingetCreate

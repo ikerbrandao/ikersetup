@@ -1,10 +1,10 @@
 # Teste do ciclo inteiro numa maquina descartavel: finge que ela e de outra pessoa,
 # aplica os itens, usa cada programa, limpa e confere que so ficou o que era do dono.
 # REMOVE programas e dados: so roda no GitHub Actions.
-param([Parameter(Mandatory)][string]$Itens)
+param([Parameter(Mandatory)][string]$Lista)
 
 if (-not $env:GITHUB_ACTIONS) { throw 'este teste apaga programas e dados; so roda no GitHub Actions' }
-$itens = $Itens -split ' '
+$itens = $Lista -split ' '
 $personalizar = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
 $explorer = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'
 $areaDeTrabalho = [Environment]::GetFolderPath('Desktop')
