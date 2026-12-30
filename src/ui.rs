@@ -428,7 +428,7 @@ pub fn limpar(escolhidos: &[usize]) -> io::Result<bool> {
     println!("  Por fim, para remover o próprio Iker Setup:");
     // O winget guarda os programas dele numa pasta própria.
     if env::current_exe()?.canonicalize()?.to_string_lossy().contains(r"\WinGet\") {
-        println!("    winget uninstall --id IkerBrandao.IkerSetup");
+        println!("    winget uninstall \"Iker Setup\"");
     } else {
         println!("    irm {REMOVER} | iex");
     }

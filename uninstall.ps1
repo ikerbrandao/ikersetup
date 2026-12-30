@@ -5,7 +5,7 @@
     $ErrorActionPreference = 'Stop'
     $pasta = "$env:LOCALAPPDATA\IkerSetup\bin"
     if (-not (Test-Path "$pasta\ikersetup.exe")) {
-        Write-Host 'O Iker Setup nao foi instalado pelo install.ps1. Se veio do winget: winget uninstall --id IkerBrandao.IkerSetup'
+        Write-Host 'O Iker Setup nao foi instalado pelo install.ps1. Se veio do winget: winget uninstall "Iker Setup"'
         return
     }
 

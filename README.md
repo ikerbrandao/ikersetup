@@ -107,7 +107,7 @@ Fica para você conferir à mão:
 - arquivos em Downloads, chaves em `.ssh` e jogos baixados pela Epic Games;
 - o que foi instalado com a versão 0.1.0, que ainda não anotava nada.
 
-Por fim, remova o próprio Iker Setup com `winget uninstall --id IkerBrandao.IkerSetup` ou, se
+Por fim, remova o próprio Iker Setup com `winget uninstall "Iker Setup"` ou, se
 usou o `install.ps1`:
 
 ```powershell

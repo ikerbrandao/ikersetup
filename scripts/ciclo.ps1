@@ -93,20 +93,25 @@ Write-Host 'pastas novas:'; Novas $antes | ForEach-Object { Write-Host "   + $_"
 Write-Host '== limpar'
 ikersetup limpar --sim
 Conferir 'limpar terminou bem' ($LASTEXITCODE -eq 0)
-Start-Sleep 5
 
 Write-Host '== conferir'
-$sobrou = Novas $antes
+# Fora as vazias e as que so tem registro de instalacao, sem nada pessoal.
+$dosProgramas = 'chrome|github cli|gitconfig|claude|rscode|vscode|mozilla|firefox|tor browser|codex|ripgrep|steam|epic|discord|squirrel|obs-studio|ikersetup'
+$semNadaPessoal = "$env:ProgramData\obs-studio", "$env:ProgramData\obs-studio-hook", "$env:ProgramData\Epic"
+if (-not (Get-ChildItem "${env:ProgramFiles(x86)}\Epic Games" -Recurse -File -ErrorAction Ignore)) { $semNadaPessoal += "${env:ProgramFiles(x86)}\Epic Games" }
+# Alguns desinstaladores ainda terminam de apagar os arquivos depois de devolver o controle.
+for ($i = 0; $i -lt 30; $i++) {
+    $sobrou = Novas $antes
+    $deles = $sobrou | Where-Object { $_ -notin $semNadaPessoal -and (Split-Path $_ -Leaf) -match $dosProgramas }
+    if (-not $deles) { break }
+    Start-Sleep 2
+}
 Write-Host 'sobrou:'
 foreach ($pasta in $sobrou) {
     Write-Host "   + $pasta"
     Get-ChildItem $pasta -Depth 1 -Force -ErrorAction Ignore | Select-Object -First 12 | ForEach-Object { Write-Host "       $($_.FullName)" }
 }
-# Fora as vazias e as que so tem registro de instalacao, sem nada pessoal.
-$dosProgramas = 'chrome|github cli|gitconfig|claude|rscode|vscode|mozilla|firefox|tor browser|codex|ripgrep|steam|epic|discord|squirrel|obs-studio|ikersetup'
-$semNadaPessoal = "$env:ProgramData\obs-studio", "$env:ProgramData\obs-studio-hook", "$env:ProgramData\Epic"
-if (-not (Get-ChildItem "${env:ProgramFiles(x86)}\Epic Games" -Recurse -File -ErrorAction Ignore)) { $semNadaPessoal += "${env:ProgramFiles(x86)}\Epic Games" }
-Conferir 'nada dos programas sobrou' (-not ($sobrou | Where-Object { $_ -notin $semNadaPessoal -and (Split-Path $_ -Leaf) -match $dosProgramas }))
+Conferir 'nada dos programas sobrou' (-not $deles)
 foreach ($chave in 'Valve\Steam', 'Epic Games') { Conferir "registro sem $chave" (-not (Test-Path "HKCU:\Software\$chave")) }
 Conferir 'arquivo do dono intacto' (Test-Path "$env:USERPROFILE\.codex\do-dono.txt")
 $credenciais = cmdkey /list | Out-String
