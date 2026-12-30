@@ -1,6 +1,6 @@
 //! Instalar e remover programas, venham do winget ou de outro lugar.
 
-use std::{io, path::PathBuf};
+use std::path::PathBuf;
 
 use crate::{
     diario, processos,
@@ -19,10 +19,20 @@ pub enum Origem {
     RsCode,
 }
 
+/// Como o programa sai do computador.
+pub enum Remocao {
+    /// Pelo mesmo caminho por onde veio.
+    PelaOrigem,
+    /// Por este desinstalador. Quando o winget o chama, ele abre um assistente
+    /// esperando cliques, e o winget diz que deu certo.
+    Desinstalador(Rastro),
+    /// É só uma pasta, que está em `rastros`; nem o Windows sabe que ele existe.
+    Pasta(Rastro),
+}
+
 pub struct Programa {
     pub origem: Origem,
-    /// Se isto já existe, o programa está instalado mesmo que o winget não saiba.
-    pub sinal: Option<Rastro>,
+    pub remocao: Remocao,
     /// Executáveis a fechar antes de remover, além dos que rodam das pastas em `rastros`.
     pub processos: &'static [&'static str],
     pub rastros: &'static [Rastro],
@@ -46,7 +56,11 @@ impl Programa {
     }
 
     fn instalar_sem_anotar(&self) -> Result<Instalacao, String> {
-        if self.sinal.as_ref().is_some_and(Rastro::existe) {
+        // Vale mais que a palavra do winget, que não conhece o Tor Browser nem um
+        // Firefox em outro idioma, e instalaria por cima do que é do dono.
+        if let Remocao::Desinstalador(sinal) | Remocao::Pasta(sinal) = &self.remocao
+            && sinal.existe()
+        {
             return Ok(Instalacao::JaExistia);
         }
         match self.winget() {
@@ -67,10 +81,15 @@ impl Programa {
             self.processos.iter().any(|processo| nome.eq_ignore_ascii_case(processo))
                 || pastas.iter().any(|pasta| executavel.starts_with(pasta))
         });
-        let achou = match self.winget() {
+        let achou = match (&self.remocao, self.winget()) {
             _ if !nosso.instalado => true,
-            Some(id) => winget::desinstalar(id)?,
-            None => rscode::desinstalar().map(|()| true)?,
+            (Remocao::Pasta(_), _) => true,
+            (Remocao::Desinstalador(desinstalador), _) => {
+                let caminho = desinstalador.caminho().map_err(|erro| erro.to_string())?;
+                processos::desinstalar(&caminho).map(|()| true)?
+            }
+            (Remocao::PelaOrigem, Some(id)) => winget::desinstalar(id)?,
+            (Remocao::PelaOrigem, None) => rscode::desinstalar().map(|()| true)?,
         };
         // Se um não sair, os outros ainda saem.
         let falhas: Vec<String> = rastros
@@ -81,18 +100,8 @@ impl Programa {
         if !falhas.is_empty() {
             return Err(format!("não consegui apagar {}", falhas.join("; ")));
         }
-        let saiu = match &self.sinal {
-            Some(sinal) if nosso.instalado => {
-                let sair = || match sinal.existe() {
-                    true => Err(io::Error::other("continua instalado; remova em Configurações")),
-                    false => Ok(true),
-                };
-                sistema::insistir(sair).map_err(|erro| erro.to_string())?
-            }
-            _ => achou,
-        };
         diario::esquecer(item).map_err(|erro| erro.to_string())?;
-        Ok(saiu)
+        Ok(achou)
     }
 
     /// O pacote no winget, ou `None` se o programa vem de outro lugar.

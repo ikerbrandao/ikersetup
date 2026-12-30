@@ -13,7 +13,7 @@ use windows_sys::Win32::{
     UI::Shell::{FOLDERID_Desktop, SHGetKnownFolderPath},
 };
 
-use crate::utf16;
+use crate::{registro, utf16, winget};
 
 pub enum Rastro {
     /// Em `%APPDATA%`.
@@ -23,8 +23,14 @@ pub enum Rastro {
     /// Na pasta do usuário.
     Usuario(&'static str),
     AreaDeTrabalho(&'static str),
-    /// Em `C:\\Program Files`. Serve para detectar; o `limpar` não apaga nada lá.
+    /// Em `C:\Program Files`.
     ArquivosDeProgramas(&'static str),
+    /// Em `C:\Program Files (x86)`.
+    ArquivosDeProgramasX86(&'static str),
+    /// Uma chave de `HKEY_CURRENT_USER`, com tudo dentro.
+    Registro(&'static str),
+    /// Um pacote que o winget traz junto com outro.
+    Dependencia(&'static str),
     /// As credenciais do Windows deste endereço, de qualquer conta.
     Credencial(&'static str),
 }
@@ -39,6 +45,9 @@ impl Rastro {
             Rastro::Usuario(nome) => format!("usuario:{nome}"),
             Rastro::AreaDeTrabalho(nome) => format!("area-de-trabalho:{nome}"),
             Rastro::ArquivosDeProgramas(nome) => format!("arquivos-de-programas:{nome}"),
+            Rastro::ArquivosDeProgramasX86(nome) => format!("arquivos-de-programas-x86:{nome}"),
+            Rastro::Registro(nome) => format!("registro:{nome}"),
+            Rastro::Dependencia(nome) => format!("dependencia:{nome}"),
             Rastro::Credencial(nome) => format!("credencial:{nome}"),
         }
     }
@@ -46,13 +55,21 @@ impl Rastro {
     pub fn existe(&self) -> bool {
         match self {
             Rastro::Credencial(prefixo) => !credenciais(prefixo).is_empty(),
+            Rastro::Registro(chave) => registro::existe(chave),
             _ => self.caminho().is_ok_and(|caminho| caminho.symlink_metadata().is_ok()),
         }
     }
 
     pub fn apagar(&self) -> io::Result<()> {
-        if let Rastro::Credencial(prefixo) = self {
-            return credenciais(prefixo).iter().try_for_each(apagar_credencial);
+        match self {
+            Rastro::Credencial(prefixo) => {
+                return credenciais(prefixo).iter().try_for_each(apagar_credencial);
+            }
+            Rastro::Registro(chave) => return registro::apagar_chave(chave),
+            Rastro::Dependencia(id) if self.existe() => {
+                return winget::desinstalar(id).map(|_| ()).map_err(io::Error::other);
+            }
+            _ => {}
         }
         let caminho = self.caminho()?;
         match caminho.symlink_metadata() {
@@ -71,7 +88,14 @@ impl Rastro {
             Rastro::Usuario(nome) => (pasta("USERPROFILE")?, nome),
             Rastro::AreaDeTrabalho(nome) => (area_de_trabalho()?, nome),
             Rastro::ArquivosDeProgramas(nome) => (pasta("ProgramFiles")?, nome),
-            Rastro::Credencial(_) => return Err(io::Error::other("credencial não é um arquivo")),
+            Rastro::ArquivosDeProgramasX86(nome) => (pasta("ProgramFiles(x86)")?, nome),
+            Rastro::Dependencia(id) => {
+                let pacotes = pasta("LOCALAPPDATA")?.join(r"Microsoft\WinGet\Packages");
+                return Ok(pacotes.join(format!("{id}_Microsoft.Winget.Source_8wekyb3d8bbwe")));
+            }
+            Rastro::Credencial(_) | Rastro::Registro(_) => {
+                return Err(io::Error::other("isto não é um arquivo"));
+            }
         };
         Ok(base.join(nome))
     }

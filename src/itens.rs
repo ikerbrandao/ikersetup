@@ -3,8 +3,11 @@
 
 use crate::{
     diario, navegador,
-    programas::{Origem, Programa},
-    rastro::Rastro::{AreaDeTrabalho, ArquivosDeProgramas, Credencial, Local, Roaming, Usuario},
+    programas::{Origem, Programa, Remocao},
+    rastro::Rastro::{
+        AreaDeTrabalho, ArquivosDeProgramas, ArquivosDeProgramasX86, Credencial, Dependencia,
+        Local, Registro, Roaming, Usuario,
+    },
     sistema, teclas,
     winget::Instalacao,
 };
@@ -56,9 +59,9 @@ pub static ITENS: [Item; 16] = [
         "Google Chrome",
         Programa {
             origem: Origem::Winget("Google.Chrome"),
-            sinal: None,
+            remocao: Remocao::PelaOrigem,
             processos: &["chrome.exe"],
-            rastros: &[Local(r"Google\Chrome\User Data")],
+            rastros: &[Local(r"Google\Chrome"), Local(r"Google\Chrome\User Data")],
         },
     ),
     item(
@@ -74,7 +77,7 @@ pub static ITENS: [Item; 16] = [
         "GitHub CLI",
         Programa {
             origem: Origem::Winget("GitHub.cli"),
-            sinal: None,
+            remocao: Remocao::PelaOrigem,
             processos: &["gh.exe"],
             rastros: &[
                 Roaming("GitHub CLI"),
@@ -91,7 +94,7 @@ pub static ITENS: [Item; 16] = [
         "Claude Code",
         Programa {
             origem: Origem::Winget("Anthropic.ClaudeCode"),
-            sinal: None,
+            remocao: Remocao::PelaOrigem,
             processos: &["claude.exe"],
             rastros: &[Usuario(".claude"), Usuario(".claude.json")],
         },
@@ -102,7 +105,7 @@ pub static ITENS: [Item; 16] = [
         "Claude (aplicativo)",
         Programa {
             origem: Origem::Winget("Anthropic.Claude"),
-            sinal: None,
+            remocao: Remocao::PelaOrigem,
             processos: &["claude.exe"],
             rastros: &[
                 Roaming("Claude"),
@@ -118,10 +121,9 @@ pub static ITENS: [Item; 16] = [
         "RS Code",
         Programa {
             origem: Origem::RsCode,
-            sinal: None,
+            remocao: Remocao::PelaOrigem,
             processos: &["rscode.exe"],
             rastros: &[
-                Roaming("RSCode"),
                 Usuario(".rscode"),
                 Usuario(".vscode-gpui-shared"),
                 Local(r"Programs\RSCode"),
@@ -135,10 +137,16 @@ pub static ITENS: [Item; 16] = [
         "Firefox",
         Programa {
             origem: Origem::Winget("Mozilla.Firefox.pt-BR"),
-            // Em outro idioma é outro pacote, e instalar por cima trocaria o do dono.
-            sinal: Some(ArquivosDeProgramas(r"Mozilla Firefox\firefox.exe")),
+            remocao: Remocao::Desinstalador(ArquivosDeProgramas(
+                r"Mozilla Firefox\uninstall\helper.exe",
+            )),
             processos: &["firefox.exe"],
-            rastros: &[Roaming(r"Mozilla\Firefox"), Local(r"Mozilla\Firefox")],
+            rastros: &[
+                Roaming("Mozilla"),
+                Local("Mozilla"),
+                Roaming(r"Mozilla\Firefox"),
+                Local(r"Mozilla\Firefox"),
+            ],
         },
     ),
     programa(
@@ -147,8 +155,7 @@ pub static ITENS: [Item; 16] = [
         "Tor Browser",
         Programa {
             origem: Origem::Winget("TorProject.TorBrowser"),
-            // É só uma pasta na Área de Trabalho: nem o Windows sabe que ele existe.
-            sinal: Some(AreaDeTrabalho("Tor Browser")),
+            remocao: Remocao::Pasta(AreaDeTrabalho("Tor Browser")),
             processos: &[],
             rastros: &[AreaDeTrabalho("Tor Browser")],
         },
@@ -159,9 +166,9 @@ pub static ITENS: [Item; 16] = [
         "Codex (OpenAI)",
         Programa {
             origem: Origem::Winget("OpenAI.Codex"),
-            sinal: None,
+            remocao: Remocao::PelaOrigem,
             processos: &["codex.exe"],
-            rastros: &[Usuario(".codex")],
+            rastros: &[Usuario(".codex"), Dependencia("BurntSushi.ripgrep.MSVC")],
         },
     ),
     programa(
@@ -170,9 +177,13 @@ pub static ITENS: [Item; 16] = [
         "Steam",
         Programa {
             origem: Origem::Winget("Valve.Steam"),
-            sinal: None,
+            remocao: Remocao::Desinstalador(ArquivosDeProgramasX86(r"Steam\uninstall.exe")),
             processos: &["steam.exe", "steamwebhelper.exe"],
-            rastros: &[Local("Steam")],
+            rastros: &[
+                ArquivosDeProgramasX86("Steam"),
+                Local("Steam"),
+                Registro(r"Software\Valve\Steam"),
+            ],
         },
     ),
     programa(
@@ -181,9 +192,13 @@ pub static ITENS: [Item; 16] = [
         "Epic Games",
         Programa {
             origem: Origem::Winget("EpicGames.EpicGamesLauncher"),
-            sinal: None,
+            remocao: Remocao::PelaOrigem,
             processos: &["EpicGamesLauncher.exe", "EpicWebHelper.exe"],
-            rastros: &[Local("EpicGamesLauncher"), Local("Epic Games")],
+            rastros: &[
+                Local("EpicGamesLauncher"),
+                Local("Epic Games"),
+                Registro(r"Software\Epic Games"),
+            ],
         },
     ),
     programa(
@@ -196,7 +211,7 @@ pub static ITENS: [Item; 16] = [
                 x64: "Discord.Discord",
                 arm: "Discord.Discord.arm64",
             },
-            sinal: None,
+            remocao: Remocao::PelaOrigem,
             processos: &["Discord.exe"],
             rastros: &[
                 Roaming("discord"),
@@ -212,7 +227,7 @@ pub static ITENS: [Item; 16] = [
         "OBS Studio",
         Programa {
             origem: Origem::Winget("OBSProject.OBSStudio"),
-            sinal: None,
+            remocao: Remocao::PelaOrigem,
             processos: &["obs64.exe"],
             rastros: &[Roaming("obs-studio")],
         },

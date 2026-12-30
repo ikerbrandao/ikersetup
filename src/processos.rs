@@ -1,9 +1,14 @@
-//! Fechar programas abertos, para poder remover os arquivos deles.
+//! Fechar programas abertos e rodar desinstaladores.
 
-use std::path::{Path, PathBuf};
+use std::{
+    io,
+    path::{Path, PathBuf},
+    thread,
+    time::{Duration, Instant},
+};
 
 use windows_sys::Win32::{
-    Foundation::{CloseHandle, HANDLE},
+    Foundation::{CloseHandle, ERROR_CANCELLED, HANDLE},
     System::{
         ProcessStatus::EnumProcesses,
         Threading::{
@@ -11,10 +16,17 @@ use windows_sys::Win32::{
             QueryFullProcessImageNameW, TerminateProcess, WaitForSingleObject,
         },
     },
+    UI::{
+        Shell::{SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, ShellExecuteExW},
+        WindowsAndMessaging::SW_HIDE,
+    },
 };
+
+use crate::utf16;
 
 /// Quanto esperar cada programa terminar, em milissegundos.
 const ESPERA: u32 = 3000;
+const ESPERA_DESINSTALAR: Duration = Duration::from_secs(120);
 
 /// Fecha os programas cujo executável passa no teste. Os que o Windows não deixa
 /// abrir (de outro usuário ou de administrador) ficam como estão.
@@ -56,4 +68,40 @@ unsafe fn executavel(processo: HANDLE) -> Option<PathBuf> {
     let achou =
         unsafe { QueryFullProcessImageNameW(processo, 0, texto.as_mut_ptr(), &mut tamanho) };
     (achou != 0).then(|| String::from_utf16_lossy(&texto[..tamanho as usize]).into())
+}
+
+/// Roda um desinstalador NSIS sem perguntas (`/S`), como administrador, e espera
+/// ele terminar. Se já não existir, tudo certo.
+pub fn desinstalar(desinstalador: &Path) -> Result<(), String> {
+    if !desinstalador.exists() {
+        return Ok(());
+    }
+    let programa = utf16(&desinstalador.to_string_lossy());
+    let (verbo, opcoes) = (utf16("runas"), utf16("/S"));
+    let mut pedido = SHELLEXECUTEINFOW {
+        cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
+        fMask: SEE_MASK_NOASYNC,
+        lpVerb: verbo.as_ptr(),
+        lpFile: programa.as_ptr(),
+        lpParameters: opcoes.as_ptr(),
+        nShow: SW_HIDE,
+        ..unsafe { std::mem::zeroed() }
+    };
+    if unsafe { ShellExecuteExW(&mut pedido) } == 0 {
+        let erro = io::Error::last_os_error();
+        return Err(match erro.raw_os_error() {
+            Some(codigo) if codigo == ERROR_CANCELLED as i32 => "remoção cancelada".to_string(),
+            _ => format!("não consegui abrir o desinstalador: {erro}"),
+        });
+    }
+    // Ele devolve o controle logo e continua numa cópia temporária, que apaga o
+    // original no fim: é isso que mostra que terminou.
+    let inicio = Instant::now();
+    while desinstalador.exists() {
+        if inicio.elapsed() > ESPERA_DESINSTALAR {
+            return Err("o desinstalador não terminou".to_string());
+        }
+        thread::sleep(Duration::from_millis(200));
+    }
+    Ok(())
 }

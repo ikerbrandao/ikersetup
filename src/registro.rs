@@ -107,6 +107,16 @@ pub fn apagar(chave: &str, nome: &str) -> io::Result<()> {
     }
 }
 
+/// Se existe esta chave em HKEY_CURRENT_USER.
+pub fn existe(chave: &str) -> bool {
+    let chave = utf16(chave);
+    let mut aberta = null_mut();
+    unsafe {
+        RegOpenKeyExW(HKEY_CURRENT_USER, chave.as_ptr(), 0, KEY_READ, &mut aberta) == ERROR_SUCCESS
+            && RegCloseKey(aberta) == ERROR_SUCCESS
+    }
+}
+
 /// Apaga uma chave de HKEY_CURRENT_USER com tudo dentro. Não existir conta como sucesso.
 pub fn apagar_chave(chave: &str) -> io::Result<()> {
     let chave = utf16(chave);

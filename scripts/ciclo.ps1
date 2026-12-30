@@ -15,7 +15,7 @@ function Conferir($nome, $ok) {
     if (-not $ok) { $script:falhas += $nome }
 }
 function Pastas {
-    Get-ChildItem $env:APPDATA, $env:LOCALAPPDATA, "$env:LOCALAPPDATA\Programs", $env:USERPROFILE, $areaDeTrabalho,
+    Get-ChildItem $env:APPDATA, $env:LOCALAPPDATA, "$env:LOCALAPPDATA\Programs", "$env:LOCALAPPDATA\Microsoft\WinGet\Packages", $env:USERPROFILE, $areaDeTrabalho,
         $env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:ProgramData, "$env:APPDATA\Mozilla", "$env:LOCALAPPDATA\Mozilla",
         "$env:LOCALAPPDATA\Google", "$env:LOCALAPPDATA\Google\Chrome" -Force -ErrorAction Ignore | ForEach-Object FullName
 }
@@ -24,12 +24,20 @@ function Valor($chave, $nome) { (Get-ItemProperty $chave -ErrorAction Ignore).$n
 
 Write-Host '== a maquina do dono'
 # O que ja vem na maquina de teste sai antes, para a instalacao ser de verdade.
-$jaVem = @{ chrome = 'Google.Chrome'; gh = 'GitHub.cli'; firefox = 'Mozilla.Firefox'; epic = 'EpicGames.EpicGamesLauncher' }
-foreach ($item in $itens | Where-Object { $jaVem[$_] }) {
-    winget uninstall --exact --id $jaVem[$item] --silent --disable-interactivity --accept-source-agreements | Select-Object -Last 1
-}
-foreach ($resto in 'Google', 'Mozilla', 'Epic Games', 'EpicGamesLauncher', 'UnrealEngine') {
-    Remove-Item "$env:LOCALAPPDATA\$resto", "$env:APPDATA\$resto" -Recurse -Force -ErrorAction Ignore
+$jaVem = @{ chrome = 'Google.Chrome'; gh = 'GitHub.cli'; epic = 'EpicGames.EpicGamesLauncher' }
+$dados = @{ chrome = 'Google'; firefox = 'Mozilla'; epic = 'EpicGamesLauncher', 'Epic Games' }
+foreach ($item in $itens) {
+    if ($jaVem[$item]) {
+        winget uninstall --exact --id $jaVem[$item] --silent --disable-interactivity --accept-source-agreements | Select-Object -Last 1
+    }
+    $desinstalador = "$env:ProgramFiles\Mozilla Firefox\uninstall\helper.exe"
+    if ($item -eq 'firefox' -and (Test-Path $desinstalador)) {
+        Start-Process $desinstalador -ArgumentList '/S'
+        for ($i = 0; $i -lt 60 -and (Test-Path $desinstalador); $i++) { Start-Sleep 1 }
+    }
+    foreach ($pasta in $dados[$item]) {
+        Remove-Item "$env:LOCALAPPDATA\$pasta", "$env:APPDATA\$pasta" -Recurse -Force -ErrorAction Ignore
+    }
 }
 New-Item "$env:USERPROFILE\.codex" -ItemType Directory -Force | Out-Null
 Set-Content "$env:USERPROFILE\.codex\do-dono.txt" 'nao apague'
@@ -47,6 +55,7 @@ if ('tema' -in $itens) { Conferir 'tema escuro' ((Valor $personalizar AppsUseLig
 
 Write-Host '== usar'
 cmdkey /generic:git:https://github.com /user:iker /pass:x | Out-Null
+if ('steam' -in $itens) { reg add 'HKCU\Software\Valve\Steam' /v AutoLoginUser /d iker /f | Out-Null }
 $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User') + ";$env:LOCALAPPDATA\Microsoft\WinGet\Links"
 $programas = @{
     chrome        = "$env:ProgramFiles\Google\Chrome\Application\chrome.exe"
@@ -76,7 +85,6 @@ foreach ($item in $itens | Where-Object { $programas[$_] }) {
 Start-Sleep 45
 Write-Host 'abertos:' ((Get-Process | Where-Object ProcessName -match 'chrome|claude|rscode|firefox|tor$|codex|steam|epic|discord|obs' | ForEach-Object ProcessName | Select-Object -Unique) -join ', ')
 Write-Host 'pastas novas:'; Novas $antes | ForEach-Object { Write-Host "   + $_" }
-foreach ($p in '.bun', '.rscode', '.vscode-gpui-shared') { Get-ChildItem "$env:USERPROFILE\$p" -Depth 2 -Force -ErrorAction Ignore | Select-Object -First 25 | ForEach-Object { Write-Host "   . $($_.FullName) $($_.Length)" } } # TEMPORARIO
 
 Write-Host '== limpar'
 ikersetup limpar --sim
@@ -85,9 +93,16 @@ Start-Sleep 5
 
 Write-Host '== conferir'
 $sobrou = Novas $antes
-Write-Host 'sobrou:'; $sobrou | ForEach-Object { Write-Host "   + $_" }
-$dosProgramas = 'chrome|github cli|gitconfig|claude|rscode|mozilla|firefox|tor browser|codex|steam|epic|unrealengine|discord|obs-studio|ikersetup'
-Conferir 'nada dos programas sobrou' (-not ($sobrou | Where-Object { (Split-Path $_ -Leaf) -match $dosProgramas }))
+Write-Host 'sobrou:'
+foreach ($pasta in $sobrou) {
+    Write-Host "   + $pasta"
+    Get-ChildItem $pasta -Depth 1 -Force -ErrorAction Ignore | Select-Object -First 12 | ForEach-Object { Write-Host "       $($_.FullName)" }
+}
+# Fora as que so tem configuracao vazia ou registro de instalacao, sem nada pessoal.
+$dosProgramas = 'chrome|github cli|gitconfig|claude|rscode|vscode|mozilla|firefox|tor browser|codex|ripgrep|steam|epic|discord|squirrel|obs-studio|ikersetup'
+$semNadaPessoal = "$env:ProgramData\obs-studio", "$env:ProgramData\obs-studio-hook", "$env:ProgramData\Epic"
+Conferir 'nada dos programas sobrou' (-not ($sobrou | Where-Object { $_ -notin $semNadaPessoal -and (Split-Path $_ -Leaf) -match $dosProgramas }))
+foreach ($chave in 'Valve\Steam', 'Epic Games') { Conferir "registro sem $chave" (-not (Test-Path "HKCU:\Software\$chave")) }
 Conferir 'arquivo do dono intacto' (Test-Path "$env:USERPROFILE\.codex\do-dono.txt")
 $credenciais = cmdkey /list | Out-String
 Conferir 'credencial do dono intacta' ($credenciais -match 'github\.company\.com')
