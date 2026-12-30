@@ -93,6 +93,7 @@ Write-Host 'pastas novas:'; Novas $antes | ForEach-Object { Write-Host "   + $_"
 Write-Host '== limpar'
 ikersetup limpar --sim
 Conferir 'limpar terminou bem' ($LASTEXITCODE -eq 0)
+Conferir 'nenhum desinstalador ainda rodando' (-not (Get-CimInstance Win32_Process | Where-Object ExecutablePath -match '~nsu'))
 
 Write-Host '== conferir'
 # Fora as vazias e as que so tem registro de instalacao, sem nada pessoal.

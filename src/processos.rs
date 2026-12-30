@@ -32,20 +32,22 @@ const ESPERA_DESINSTALAR: Duration = Duration::from_secs(600);
 /// Fecha os programas cujo executável passa no teste. Os que o Windows não deixa
 /// abrir (de outro usuário ou de administrador) ficam como estão.
 pub fn fechar(qual: impl Fn(&Path) -> bool) {
+    para_cada(PROCESS_TERMINATE | PROCESS_SYNCHRONIZE, |processo, executavel| {
+        if qual(executavel) && unsafe { TerminateProcess(processo, 1) } != 0 {
+            unsafe { WaitForSingleObject(processo, ESPERA) };
+        }
+    });
+}
+
+fn para_cada(acesso: u32, mut acao: impl FnMut(HANDLE, &Path)) {
     for id in abertos() {
         unsafe {
-            let processo = OpenProcess(
-                PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE | PROCESS_SYNCHRONIZE,
-                0,
-                id,
-            );
+            let processo = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | acesso, 0, id);
             if processo.is_null() {
                 continue;
             }
-            if executavel(processo).is_some_and(|caminho| qual(&caminho))
-                && TerminateProcess(processo, 1) != 0
-            {
-                WaitForSingleObject(processo, ESPERA);
+            if let Some(caminho) = executavel(processo) {
+                acao(processo, &caminho);
             }
             CloseHandle(processo);
         }
@@ -96,14 +98,22 @@ pub fn desinstalar(desinstalador: &Path) -> Result<(), String> {
         });
     }
     println!("  Removendo; pode levar alguns minutos...");
-    // Ele devolve o controle logo e continua numa cópia temporária, que apaga o
-    // original no fim: é isso que mostra que terminou.
     let inicio = Instant::now();
-    while desinstalador.exists() {
+    while desinstalador.exists() || copia_trabalhando() {
         if inicio.elapsed() > ESPERA_DESINSTALAR {
             return Err("o desinstalador não terminou".to_string());
         }
         thread::sleep(Duration::from_millis(200));
     }
     Ok(())
+}
+
+/// Todo desinstalador NSIS devolve o controle logo e continua numa cópia dele em
+/// `%TEMP%\~nsu…`, que pode levar minutos apagando os arquivos.
+fn copia_trabalhando() -> bool {
+    let mut achou = false;
+    para_cada(0, |_, executavel| {
+        achou |= executavel.to_string_lossy().contains(r"\~nsu");
+    });
+    achou
 }
