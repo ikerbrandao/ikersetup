@@ -59,8 +59,11 @@ jobs:
         windows: [windows-11-arm, windows-latest]
         itens:
           - tema barra gh claude-code claude rscode chrome teclas
-          - firefox tor codex steam epic discord obs
+          - firefox tor codex
+          - steam epic
+          - discord obs
     runs-on: ${{ matrix.windows }}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4

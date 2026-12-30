@@ -47,7 +47,11 @@ impl Item {
             Acao::BarraCentralizada => sistema::restaurar_barra(self.chave).map_err(texto)?,
             Acao::Programa(programa) => {
                 let nosso = diario::Programa::ler(self.chave).unwrap_or_default();
-                programa.remover(self.chave, &nosso)?;
+                if !programa.remover(self.chave, &nosso)? {
+                    return Ok(Desfecho::Atencao(
+                        "o winget não o achou; confira em Aplicativos instalados".to_string(),
+                    ));
+                }
             }
             Acao::ChromePadrao => {
                 diario::esquecer(self.chave).map_err(texto)?;

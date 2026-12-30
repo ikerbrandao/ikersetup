@@ -28,10 +28,11 @@ pub fn instalar(id: &str) -> Result<Instalacao, String> {
     }
 }
 
-/// Desinstala um pacote. Se ele já não estiver lá, tudo certo.
-pub fn desinstalar(id: &str) -> Result<(), String> {
+/// Desinstala um pacote. Devolve `false` se o winget não o achou.
+pub fn desinstalar(id: &str) -> Result<bool, String> {
     match executar("uninstall", id, &[])? {
-        0 | NAO_ENCONTRADO => Ok(()),
+        0 => Ok(true),
+        NAO_ENCONTRADO => Ok(false),
         CANCELADO => Err("remoção cancelada".to_string()),
         codigo => Err(falha(codigo)),
     }

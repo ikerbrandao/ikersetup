@@ -104,7 +104,12 @@ pub static ITENS: [Item; 16] = [
             origem: Origem::Winget("Anthropic.Claude"),
             sinal: None,
             processos: &["claude.exe"],
-            rastros: &[Roaming("Claude"), Local("Claude"), Local("AnthropicClaude")],
+            rastros: &[
+                Roaming("Claude"),
+                Local("Claude"),
+                Local("AnthropicClaude"),
+                Local("SquirrelTemp"),
+            ],
         },
     ),
     programa(
@@ -115,7 +120,12 @@ pub static ITENS: [Item; 16] = [
             origem: Origem::RsCode,
             sinal: None,
             processos: &["rscode.exe"],
-            rastros: &[Roaming("RSCode"), Usuario(".rscode"), Local(r"Programs\RSCode")],
+            rastros: &[
+                Roaming("RSCode"),
+                Usuario(".rscode"),
+                Usuario(".vscode-gpui-shared"),
+                Local(r"Programs\RSCode"),
+            ],
         },
     ),
     item("teclas", "Teclado", "Teclas inteligentes", "( ) [ ] { } \" \" ' '", Acao::Teclas),
@@ -188,7 +198,12 @@ pub static ITENS: [Item; 16] = [
             },
             sinal: None,
             processos: &["Discord.exe"],
-            rastros: &[Roaming("discord"), Local("Discord"), AreaDeTrabalho("Discord.lnk")],
+            rastros: &[
+                Roaming("discord"),
+                Local("Discord"),
+                Local("SquirrelTemp"),
+                AreaDeTrabalho("Discord.lnk"),
+            ],
         },
     ),
     programa(

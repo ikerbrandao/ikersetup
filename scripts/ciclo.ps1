@@ -28,6 +28,9 @@ $jaVem = @{ chrome = 'Google.Chrome'; gh = 'GitHub.cli'; firefox = 'Mozilla.Fire
 foreach ($item in $itens | Where-Object { $jaVem[$_] }) {
     winget uninstall --exact --id $jaVem[$item] --silent --disable-interactivity --accept-source-agreements | Select-Object -Last 1
 }
+foreach ($resto in 'Google', 'Mozilla', 'Epic Games', 'EpicGamesLauncher', 'UnrealEngine') {
+    Remove-Item "$env:LOCALAPPDATA\$resto", "$env:APPDATA\$resto" -Recurse -Force -ErrorAction Ignore
+}
 New-Item "$env:USERPROFILE\.codex" -ItemType Directory -Force | Out-Null
 Set-Content "$env:USERPROFILE\.codex\do-dono.txt" 'nao apague'
 New-Item $personalizar -Force -ErrorAction Ignore | Out-Null
@@ -73,6 +76,7 @@ foreach ($item in $itens | Where-Object { $programas[$_] }) {
 Start-Sleep 45
 Write-Host 'abertos:' ((Get-Process | Where-Object ProcessName -match 'chrome|claude|rscode|firefox|tor$|codex|steam|epic|discord|obs' | ForEach-Object ProcessName | Select-Object -Unique) -join ', ')
 Write-Host 'pastas novas:'; Novas $antes | ForEach-Object { Write-Host "   + $_" }
+foreach ($p in '.bun', '.rscode', '.vscode-gpui-shared') { Get-ChildItem "$env:USERPROFILE\$p" -Depth 2 -Force -ErrorAction Ignore | Select-Object -First 25 | ForEach-Object { Write-Host "   . $($_.FullName) $($_.Length)" } } # TEMPORARIO
 
 Write-Host '== limpar'
 ikersetup limpar --sim
@@ -87,7 +91,7 @@ Conferir 'nada dos programas sobrou' (-not ($sobrou | Where-Object { (Split-Path
 Conferir 'arquivo do dono intacto' (Test-Path "$env:USERPROFILE\.codex\do-dono.txt")
 $credenciais = cmdkey /list | Out-String
 Conferir 'credencial do dono intacta' ($credenciais -match 'github\.company\.com')
-if ('gh' -in $itens) { Conferir 'credencial nossa apagada' ($credenciais -notmatch 'https://github\.com') }
+if ('gh' -in $itens) { Conferir 'credencial nossa apagada' ($credenciais -notmatch 'https://github\.com\s') }
 if ('tema' -in $itens) {
     Conferir 'tema do dono de volta' ((Valor $personalizar AppsUseLightTheme) -eq 1 -and $null -eq (Valor $personalizar SystemUsesLightTheme))
     Conferir 'barra do dono de volta' ((Valor $explorer TaskbarAl) -eq 0)

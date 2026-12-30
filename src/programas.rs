@@ -1,6 +1,6 @@
 //! Instalar e remover programas, venham do winget ou de outro lugar.
 
-use std::path::PathBuf;
+use std::{io, path::PathBuf};
 
 use crate::{
     diario, processos,
@@ -57,8 +57,8 @@ impl Programa {
     }
 
     /// Remove o programa, se fomos nós que instalamos, e apaga os rastros que
-    /// não existiam antes de nós.
-    pub fn remover(&self, item: &str, nosso: &diario::Programa) -> Result<(), String> {
+    /// não existiam antes de nós. Devolve `false` se o winget já não o achou.
+    pub fn remover(&self, item: &str, nosso: &diario::Programa) -> Result<bool, String> {
         let rastros: Vec<&Rastro> = self.rastros.iter().filter(|r| nosso.tem(r)).collect();
         // Pela pasta também: o Tor Browser, por exemplo, roda como firefox.exe.
         let pastas: Vec<PathBuf> = rastros.iter().filter_map(|r| r.caminho().ok()).collect();
@@ -67,16 +67,32 @@ impl Programa {
             self.processos.iter().any(|processo| nome.eq_ignore_ascii_case(processo))
                 || pastas.iter().any(|pasta| executavel.starts_with(pasta))
         });
-        if nosso.instalado {
-            match self.winget() {
-                Some(id) => winget::desinstalar(id)?,
-                None => rscode::desinstalar()?,
+        let achou = match self.winget() {
+            _ if !nosso.instalado => true,
+            Some(id) => winget::desinstalar(id)?,
+            None => rscode::desinstalar().map(|()| true)?,
+        };
+        // Se um não sair, os outros ainda saem.
+        let falhas: Vec<String> = rastros
+            .iter()
+            .filter_map(|rastro| sistema::insistir(|| rastro.apagar()).err())
+            .map(|erro| erro.to_string())
+            .collect();
+        if !falhas.is_empty() {
+            return Err(format!("não consegui apagar {}", falhas.join("; ")));
+        }
+        let saiu = match &self.sinal {
+            Some(sinal) if nosso.instalado => {
+                let sair = || match sinal.existe() {
+                    true => Err(io::Error::other("continua instalado; remova em Configurações")),
+                    false => Ok(true),
+                };
+                sistema::insistir(sair).map_err(|erro| erro.to_string())?
             }
-        }
-        for rastro in rastros {
-            sistema::insistir(|| rastro.apagar()).map_err(|erro| erro.to_string())?;
-        }
-        diario::esquecer(item).map_err(|erro| erro.to_string())
+            _ => achou,
+        };
+        diario::esquecer(item).map_err(|erro| erro.to_string())?;
+        Ok(saiu)
     }
 
     /// O pacote no winget, ou `None` se o programa vem de outro lugar.

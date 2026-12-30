@@ -317,7 +317,12 @@ fn navegar_limpeza() -> io::Result<Option<Vec<usize>>> {
         }
         lista.desenhar(&mut saida, false)?;
         if confirmando {
-            linha(&mut saida, Color::Red, "  Os programas serão fechados, e os dados não voltam.")?;
+            linha(
+                &mut saida,
+                Color::Red,
+                "  Os programas fecham, e os dados deles são apagados de vez,",
+            )?;
+            linha(&mut saida, Color::Red, "  mesmo os do dono, se ele usou algum depois de você.")?;
             rodape(&mut saida, "  S confirma   qualquer outra tecla cancela")?;
         } else {
             linha(&mut saida, DESTAQUE, "  Enter  limpar o que está marcado")?;
@@ -402,7 +407,9 @@ pub fn aplicar(mut escolhidos: Vec<usize>) -> io::Result<bool> {
     // O que depende de um clique fica por último, para o resto andar sozinho.
     escolhidos.sort_by_key(|i| matches!(ITENS[*i].acao, Acao::ChromePadrao));
     let deu_certo = executar(&escolhidos, Item::aplicar)?;
-    println!("  Programas novos no terminal (gh, claude, rscode) aparecem ao abrir outra janela.");
+    println!(
+        "  Programas novos no terminal (gh, claude, rscode, codex) aparecem ao abrir outra janela."
+    );
     println!("  Para gerenciar as teclas depois: ikersetup teclas");
     println!("  Para desfazer tudo antes de devolver o computador: ikersetup limpar");
     Ok(deu_certo)
@@ -410,6 +417,10 @@ pub fn aplicar(mut escolhidos: Vec<usize>) -> io::Result<bool> {
 
 /// Desfaz os itens escolhidos e mostra o resumo. Devolve se nenhum falhou.
 pub fn limpar(escolhidos: &[usize]) -> io::Result<bool> {
+    if escolhidos.is_empty() {
+        println!("Não há nada do Iker Setup para desfazer.");
+        return Ok(true);
+    }
     let deu_certo = executar(escolhidos, Item::desfazer)?;
     limpeza::encerrar()?;
     println!("  Confira à mão: se você entrou com sua conta num navegador que já existia,");
