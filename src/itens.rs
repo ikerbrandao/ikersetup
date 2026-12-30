@@ -1,12 +1,13 @@
 //! Tudo o que o Iker Setup sabe fazer. Para incluir um programa, basta uma
 //! linha nova em [`ITENS`] com o ID dele no winget (`winget search nome`).
 
-use crate::{navegador, sistema, teclas, winget};
+use crate::{navegador, rscode, sistema, teclas, winget};
 
 pub enum Acao {
     TemaEscuro,
     BarraCentralizada,
     Winget(&'static str),
+    RsCode,
     ChromePadrao,
     Teclas,
 }
@@ -44,7 +45,7 @@ pub const ITENS: [Item; 9] = [
     item("gh", "Programas", "GitHub CLI", "", Acao::Winget("GitHub.cli")),
     item("claude-code", "Programas", "Claude Code", "", Acao::Winget("Anthropic.ClaudeCode")),
     item("claude", "Programas", "Claude (aplicativo)", "", Acao::Winget("Anthropic.Claude")),
-    item("vscode", "Programas", "VS Code", "", Acao::Winget("Microsoft.VisualStudioCode")),
+    item("rscode", "Programas", "RS Code", "", Acao::RsCode),
     item("teclas", "Teclado", "Teclas inteligentes", "( ) [ ] { } \" \" ' '", Acao::Teclas),
 ];
 
@@ -81,6 +82,8 @@ impl Item {
                     ));
                 }
             },
+            Acao::RsCode if rscode::instalado() => return Ok(Desfecho::JaEstava),
+            Acao::RsCode => rscode::instalar()?,
             Acao::ChromePadrao if !navegador::chrome_instalado() => {
                 return Err("o Chrome não está instalado".to_string());
             }

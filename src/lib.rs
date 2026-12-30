@@ -3,6 +3,7 @@ pub mod itens;
 pub mod navegador;
 pub mod pares;
 pub mod registro;
+pub mod rscode;
 pub mod sistema;
 pub mod teclas;
 pub mod ui;

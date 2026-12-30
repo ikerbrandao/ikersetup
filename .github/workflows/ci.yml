@@ -93,8 +93,10 @@ jobs:
           if ((ikersetup teclas status) -ne 'ligadas') { exit 1 }
       - name: Aparência e programas
         run: |
-          ikersetup aplicar tema barra gh claude-code claude vscode chrome teclas
+          ikersetup aplicar tema barra gh claude-code claude rscode chrome teclas
           if ($LASTEXITCODE) { exit 1 }
+          if (-not (Test-Path "$env:LOCALAPPDATA\Programs\RSCode\rscode.exe")) { exit 1 }
+          ikersetup aplicar rscode # de novo: deve dizer que já estava
       - name: Instalar pelo install.ps1
         shell: powershell # a versão 5.1, que vem com o Windows
         run: |

@@ -294,7 +294,7 @@ pub fn aplicar(mut escolhidos: Vec<usize>) -> io::Result<bool> {
     linha(
         &mut saida,
         APAGADO,
-        "  Programas novos no terminal (gh, claude, code) aparecem ao abrir outra janela.",
+        "  Programas novos no terminal (gh, claude, rscode) aparecem ao abrir outra janela.",
     )?;
     linha(&mut saida, APAGADO, "  Para gerenciar as teclas depois: ikersetup teclas")?;
     saida.flush()?;

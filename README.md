@@ -31,7 +31,7 @@ irm https://raw.githubusercontent.com/ikerbrandao/ikersetup/main/install.ps1 | i
 | GitHub CLI | `gh` |
 | Claude Code | `claude-code` |
 | Claude (aplicativo) | `claude` |
-| VS Code | `vscode` |
+| RS Code | `rscode` |
 | Teclas inteligentes | `teclas` |
 
 O que já estiver instalado ou configurado fica como está. Alguns programas pedem
@@ -40,6 +40,10 @@ permissão de administrador na hora de instalar.
 **Chrome como padrão pede um clique.** O Windows não deixa nenhum programa trocar o
 navegador padrão sozinho. O Iker Setup abre as Configurações na página do Chrome e
 espera você clicar em "Definir padrão".
+
+**O RS Code vem do GitHub.** O [VS Code reescrito em Rust](https://github.com/rokartur/rscode)
+ainda não está no winget. O Iker Setup baixa a versão mais recente do repositório oficial e
+só instala se a assinatura digital for a do autor.
 
 ## Teclas inteligentes
 
