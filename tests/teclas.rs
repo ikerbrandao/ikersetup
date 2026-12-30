@@ -35,6 +35,14 @@ const EUA: &str = "00000409";
 const ABNT2: &str = "00010416";
 const EUA_INTERNACIONAL: &str = "00020409";
 
+#[derive(PartialEq)]
+enum Ritmo {
+    /// Um evento por vez, dando tempo para a janela reagir.
+    Normal,
+    /// Tudo de uma vez, como quem digita muito rápido.
+    Rajada,
+}
+
 struct Editor(HWND);
 
 impl Editor {
@@ -84,10 +92,25 @@ impl Editor {
         unsafe { SetFocus(janela) };
     }
 
-    /// Sem o foco, a digitação foi parar em outro lugar e o resultado não vale.
-    fn conferir_foco(&self) {
-        let foco = unsafe { GetForegroundWindow() };
-        assert_eq!(foco, self.0, "o foco foi para \"{}\"", Self(foco).texto());
+    /// Digita num texto em branco e devolve como ficaram o texto e a seleção.
+    fn digitar(&self, eventos: &[INPUT], ritmo: Ritmo) -> (String, (isize, isize)) {
+        for _ in 0..5 {
+            self.focar();
+            unsafe { SetWindowTextW(self.0, utf16("").as_ptr()) };
+            let por_vez = if ritmo == Ritmo::Rajada { eventos.len() } else { 1 };
+            for parte in eventos.chunks(por_vez) {
+                unsafe {
+                    SendInput(parte.len() as u32, parte.as_ptr(), size_of::<INPUT>() as i32);
+                }
+                self.processar(10);
+            }
+            self.processar(60);
+            // Se outra janela roubou o foco, a digitação foi parar nela: não vale.
+            if unsafe { GetForegroundWindow() } == self.0 {
+                return (self.texto(), self.selecao());
+            }
+        }
+        panic!("outra janela não para de roubar o foco");
     }
 
     /// Entrega as mensagens da janela por alguns milissegundos.
@@ -103,10 +126,6 @@ impl Editor {
             }
             sleep(Duration::from_millis(2));
         }
-    }
-
-    fn limpar(&self) {
-        unsafe { SetWindowTextW(self.0, utf16("").as_ptr()) };
     }
 
     fn texto(&self) -> String {
@@ -147,16 +166,6 @@ fn eventos_de(texto: &str, layout: HKL) -> Vec<INPUT> {
             apertar((tecla & 0xFF) as u16, (tecla >> 8) as u8 & SHIFT != 0, layout)
         })
         .collect()
-}
-
-/// Envia um evento por vez, dando tempo para a janela reagir.
-fn digitar(editor: &Editor, eventos: &[INPUT]) {
-    for evento in eventos {
-        unsafe { SendInput(1, evento, size_of::<INPUT>() as i32) };
-        editor.processar(10);
-    }
-    editor.processar(40);
-    editor.conferir_foco();
 }
 
 fn usar_layout(editor: &Editor, id: &str) -> HKL {
@@ -212,39 +221,34 @@ fn fecha_os_pares_em_qualquer_layout() {
         let layout = usar_layout(&editor, id);
         for abre in digitados {
             let par = pares::PARES.iter().find(|par| abre.starts_with(par.abre)).unwrap();
-            editor.limpar();
-            digitar(&editor, &eventos_de(abre, layout));
-            assert_eq!(editor.texto(), format!("{}{}", par.abre, par.fecha), "layout {id}");
-            assert_eq!(editor.selecao(), (1, 1), "cursor no meio de {abre}, layout {id}");
-            digitar(&editor, &eventos_de("xY", layout));
-            assert_eq!(editor.texto(), format!("{}xY{}", par.abre, par.fecha), "layout {id}");
+            let (abre, fecha) = (par.abre, par.fecha);
+            assert_eq!(
+                editor.digitar(&eventos_de(&abre.to_string(), layout), Ritmo::Normal),
+                (format!("{abre}{fecha}"), (1, 1)),
+                "layout {id}"
+            );
+            for ritmo in [Ritmo::Normal, Ritmo::Rajada] {
+                assert_eq!(
+                    editor.digitar(&eventos_de(&format!("a{abre}xY"), layout), ritmo),
+                    (format!("a{abre}xY{fecha}"), (4, 4)),
+                    "layout {id}"
+                );
+            }
         }
-        // Digitação rápida: tudo de uma vez, sem esperar a janela.
-        editor.limpar();
-        let rapido = eventos_de("a(b", layout);
-        unsafe {
-            SendInput(rapido.len() as u32, rapido.as_ptr(), size_of::<INPUT>() as i32);
-        }
-        editor.processar(150);
-        assert_eq!(editor.texto(), "a(b)", "digitação rápida, layout {id}");
         assert!(unsafe { GetAsyncKeyState(VK_LSHIFT.into()) } >= 0, "o Shift ficou preso");
     }
 
     // As aspas continuam servindo de acento onde são teclas mortas.
     let layout = usar_layout(&editor, EUA_INTERNACIONAL);
-    editor.limpar();
-    digitar(&editor, &apertar(VK_OEM_7, false, layout));
-    digitar(&editor, &eventos_de("a", layout));
-    assert_eq!(editor.texto(), "á");
+    let acento = [apertar(VK_OEM_7, false, layout), eventos_de("a", layout)].concat();
+    assert_eq!(editor.digitar(&acento, Ritmo::Normal).0, "á");
     residente.parar();
 
     // Um par desligado volta a ser uma tecla comum.
     pares::salvar(&[false, true, true, true, true]).unwrap();
     let residente = Residente::iniciar();
     let layout = usar_layout(&editor, EUA);
-    editor.limpar();
-    digitar(&editor, &eventos_de("([", layout));
-    assert_eq!(editor.texto(), "([]");
+    assert_eq!(editor.digitar(&eventos_de("([", layout), Ritmo::Normal).0, "([]");
     residente.parar();
 
     pares::salvar(&originais).unwrap();
