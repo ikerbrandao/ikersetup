@@ -41,6 +41,14 @@ jobs:
         with:
           name: dist
           path: dist
+      # Antes de mexer no PATH, senão "python" vira o atalho da Microsoft Store.
+      - name: Servir o pacote
+        run: |
+          Start-Process python -ArgumentList '-m', 'http.server', '8000', '-b', '127.0.0.1', '-d', 'dist' -WindowStyle Hidden
+          for ($i = 0; -not (Test-Connection 127.0.0.1 -TcpPort 8000 -Quiet); $i++) {
+            if ($i -ge 30) { throw 'o servidor não subiu' }
+            Start-Sleep 1
+          }
       - name: Garantir o winget
         run: |
           if (-not (Get-Command winget -ErrorAction Ignore)) {
@@ -52,8 +60,6 @@ jobs:
         run: |
           winget settings --enable LocalManifestFiles
           winget validate --manifest dist/winget
-          Start-Process python -ArgumentList '-m', 'http.server', '8000', '-b', '127.0.0.1', '-d', 'dist' -WindowStyle Hidden
-          Invoke-WebRequest http://127.0.0.1:8000/ -MaximumRetryCount 15 -RetryIntervalSec 1 | Out-Null
           winget install --manifest dist/winget --accept-package-agreements --accept-source-agreements --disable-interactivity
           if ($LASTEXITCODE) { exit 1 }
           "$env:LOCALAPPDATA\Microsoft\WinGet\Links" >> $env:GITHUB_PATH

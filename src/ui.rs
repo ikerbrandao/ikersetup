@@ -161,7 +161,7 @@ fn desenhar_menu(marcados: &[bool; ITENS.len()], foco: usize) -> io::Result<()> 
         if item.grupo != grupo {
             grupo = item.grupo;
             linha(&mut saida, APAGADO, "")?;
-            linha(&mut saida, Color::White, &format!("  {grupo}"))?;
+            linha(&mut saida, Color::Reset, &format!("  {grupo}"))?;
         }
         caixa(&mut saida, i == foco, marcados[i], item.nome, item.nota)?;
     }
@@ -225,7 +225,7 @@ fn desenhar_teclas(
     queue!(saida, MoveTo(0, 0))?;
     abertura(&mut saida, ALTURA_DO_MENU)?;
     linha(&mut saida, APAGADO, "")?;
-    linha(&mut saida, Color::White, "  Teclas inteligentes")?;
+    linha(&mut saida, Color::Reset, "  Teclas inteligentes")?;
     linha(
         &mut saida,
         APAGADO,
@@ -270,7 +270,7 @@ pub fn aplicar(mut escolhidos: Vec<usize>) -> io::Result<bool> {
     }
 
     linha(&mut saida, APAGADO, "")?;
-    linha(&mut saida, Color::White, "  Resumo")?;
+    linha(&mut saida, Color::Reset, "  Resumo")?;
     for (i, desfecho) in escolhidos.iter().zip(&desfechos) {
         let (cor, sinal, detalhe) = match desfecho {
             Desfecho::Feito => (Color::Green, "ok", "feito"),
