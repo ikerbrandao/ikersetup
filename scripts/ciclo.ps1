@@ -42,6 +42,7 @@ foreach ($item in $itens) {
         Remove-Item "$env:LOCALAPPDATA\$pasta", "$env:APPDATA\$pasta" -Recurse -Force -ErrorAction Ignore
     }
 }
+Remove-Item 'HKCU:\Software\Epic Games', 'HKCU:\Software\Valve\Steam' -Recurse -Force -ErrorAction Ignore
 New-Item "$env:USERPROFILE\.codex" -ItemType Directory -Force | Out-Null
 Set-Content "$env:USERPROFILE\.codex\do-dono.txt" 'nao apague'
 New-Item $personalizar -Force -ErrorAction Ignore | Out-Null
@@ -101,9 +102,10 @@ foreach ($pasta in $sobrou) {
     Write-Host "   + $pasta"
     Get-ChildItem $pasta -Depth 1 -Force -ErrorAction Ignore | Select-Object -First 12 | ForEach-Object { Write-Host "       $($_.FullName)" }
 }
-# Fora as que so tem configuracao vazia ou registro de instalacao, sem nada pessoal.
+# Fora as vazias e as que so tem registro de instalacao, sem nada pessoal.
 $dosProgramas = 'chrome|github cli|gitconfig|claude|rscode|vscode|mozilla|firefox|tor browser|codex|ripgrep|steam|epic|discord|squirrel|obs-studio|ikersetup'
 $semNadaPessoal = "$env:ProgramData\obs-studio", "$env:ProgramData\obs-studio-hook", "$env:ProgramData\Epic"
+if (-not (Get-ChildItem "${env:ProgramFiles(x86)}\Epic Games" -Recurse -File -ErrorAction Ignore)) { $semNadaPessoal += "${env:ProgramFiles(x86)}\Epic Games" }
 Conferir 'nada dos programas sobrou' (-not ($sobrou | Where-Object { $_ -notin $semNadaPessoal -and (Split-Path $_ -Leaf) -match $dosProgramas }))
 foreach ($chave in 'Valve\Steam', 'Epic Games') { Conferir "registro sem $chave" (-not (Test-Path "HKCU:\Software\$chave")) }
 Conferir 'arquivo do dono intacto' (Test-Path "$env:USERPROFILE\.codex\do-dono.txt")

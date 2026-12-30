@@ -26,7 +26,8 @@ use crate::utf16;
 
 /// Quanto esperar cada programa terminar, em milissegundos.
 const ESPERA: u32 = 3000;
-const ESPERA_DESINSTALAR: Duration = Duration::from_secs(120);
+/// A Steam apaga também os jogos, o que pode demorar.
+const ESPERA_DESINSTALAR: Duration = Duration::from_secs(600);
 
 /// Fecha os programas cujo executável passa no teste. Os que o Windows não deixa
 /// abrir (de outro usuário ou de administrador) ficam como estão.
@@ -94,6 +95,7 @@ pub fn desinstalar(desinstalador: &Path) -> Result<(), String> {
             _ => format!("não consegui abrir o desinstalador: {erro}"),
         });
     }
+    println!("  Removendo; pode levar alguns minutos...");
     // Ele devolve o controle logo e continua numa cópia temporária, que apaga o
     // original no fim: é isso que mostra que terminou.
     let inicio = Instant::now();
