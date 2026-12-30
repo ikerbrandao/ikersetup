@@ -61,7 +61,11 @@ impl Editor {
         let editor = Self(janela);
         let inicio = Instant::now();
         while unsafe { GetForegroundWindow() } != janela {
-            assert!(inicio.elapsed() < Duration::from_secs(5), "a janela não ganhou o foco");
+            assert!(
+                inicio.elapsed() < Duration::from_secs(5),
+                "o foco está preso em \"{}\"",
+                Self(unsafe { GetForegroundWindow() }).texto()
+            );
             // O Windows só cede o foco a quem acabou de receber uma tecla.
             let alt = apertar(VK_MENU, false, null_mut());
             unsafe {
