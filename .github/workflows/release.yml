@@ -1,0 +1,25 @@
+name: Publicar versão
+
+# Para publicar: ajuste a versão no Cargo.toml e envie a tag (ex.: v0.1.0).
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  publicar:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Conferir a tag
+        run: |
+          $versao = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages[0].version
+          if ("v$versao" -ne $env:GITHUB_REF_NAME) { throw "a tag não bate com a versão $versao do Cargo.toml" }
+      - run: cargo test --locked
+      - run: scripts/empacotar.ps1
+      - run: Compress-Archive dist/winget/* dist/winget-manifestos.zip
+      - run: gh release create $env:GITHUB_REF_NAME (Get-Item dist/*.zip) --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

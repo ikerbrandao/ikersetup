@@ -1,0 +1,18 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.10.0.schema.json
+PackageIdentifier: IkerBrandao.IkerSetup
+PackageVersion: "{{VERSAO}}"
+PackageLocale: pt-BR
+Publisher: Iker Brandão
+PublisherUrl: https://github.com/ikerbrandao
+PackageName: Iker Setup
+PackageUrl: https://github.com/ikerbrandao/ikersetup
+License: Proprietary
+ShortDescription: Prepara um Windows novo em um comando, com programas, tema escuro e teclas que fecham pares.
+Moniker: ikersetup
+Tags:
+  - configuracao
+  - instalador
+  - setup
+  - teclado
+ManifestType: defaultLocale
+ManifestVersion: 1.10.0

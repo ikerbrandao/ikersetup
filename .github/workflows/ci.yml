@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  testar:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --locked
+      - name: Empacotar
+        run: scripts/empacotar.ps1 -UrlBase http://localhost:8000
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist
+
+  # Usa o pacote pronto num Windows 11, do jeito que uma pessoa usaria.
+  usar:
+    needs: testar
+    runs-on: windows-11-arm
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - name: Instalar pelo winget
+        run: |
+          winget settings --enable LocalManifestFiles
+          winget validate --manifest dist/winget
+          Start-Process python -ArgumentList '-m', 'http.server', '8000', '-d', 'dist' -WindowStyle Hidden
+          Start-Sleep 3
+          winget install --manifest dist/winget --accept-package-agreements --accept-source-agreements --disable-interactivity
+          if ($LASTEXITCODE) { exit 1 }
+          "$env:LOCALAPPDATA\Microsoft\WinGet\Links" >> $env:GITHUB_PATH
+      - name: Teclas inteligentes
+        run: |
+          ikersetup --version
+          ikersetup teclas ligar
+          if ((ikersetup teclas status) -ne 'ligadas') { exit 1 }
+      - name: Aparência e programas
+        run: |
+          ikersetup aplicar tema barra gh claude-code claude vscode chrome teclas
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Fotos (temporário)
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          function Foto($nome) {
+            $t = [System.Windows.Forms.SystemInformation]::VirtualScreen
+            $b = New-Object System.Drawing.Bitmap $t.Width, $t.Height
+            [System.Drawing.Graphics]::FromImage($b).CopyFromScreen($t.Location, [System.Drawing.Point]::Empty, $t.Size)
+            $b.Save("$PWD\$nome.png")
+          }
+          Foto 1-area-de-trabalho
+          Start-Process conhost.exe -ArgumentList 'powershell -NoProfile -NoExit -Command ikersetup'
+          Start-Sleep 6; Foto 2-menu
+          [System.Windows.Forms.SendKeys]::SendWait('t'); Start-Sleep 2; Foto 3-teclas
+          Start-Process 'ms-settings:defaultapps?registeredAppMachine=Google%20Chrome'
+          Start-Sleep 10; Foto 4-chrome
+          Get-Process ikersetup-keys | Format-List WorkingSet64, PrivateMemorySize64, CPU
+          Get-ItemProperty 'HKLM:\SOFTWARE\RegisteredApplications' | Out-String
+          (Get-CimInstance Win32_OperatingSystem).Caption
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fotos
+          path: "*.png"
