@@ -1,0 +1,35 @@
+name: Sondar RS Code (temporário)
+on: { push: { branches: ["**"] } }
+permissions: { contents: read }
+jobs:
+  sondar:
+    runs-on: windows-latest
+    steps:
+      - name: winget
+        run: |
+          winget search rscode --source winget --accept-source-agreements
+          winget search "RS Code" --source winget --accept-source-agreements
+          exit 0
+      - name: instalador
+        run: |
+          $r = Invoke-RestMethod https://api.github.com/repos/rokartur/rscode/releases/latest -Headers @{ Authorization = "Bearer $env:T" }
+          "tag $($r.tag_name) prerelease $($r.prerelease) publicado $($r.published_at)"
+          $r.assets | Where-Object name -match 'win32|Setup' | ForEach-Object { "$($_.name) $($_.size) $($_.digest)" }
+          $a = $r.assets | Where-Object name -like 'RSCodeUserSetup-x64-*.exe'
+          curl.exe -fsSL -o setup.exe $a.browser_download_url
+          (Get-FileHash setup.exe).Hash
+          $s = Get-AuthenticodeSignature setup.exe
+          "assinatura: $($s.Status) | $($s.SignerCertificate.Subject) | emissor $($s.SignerCertificate.Issuer)"
+          (Get-Item setup.exe).VersionInfo | Format-List ProductName, CompanyName, ProductVersion, Comments, FileDescription
+          $antes = [Environment]::GetEnvironmentVariable('Path', 'User')
+          $p = Start-Process ./setup.exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', '/MERGETASKS=!runcode', "/LOG=$PWD\setup.log" -PassThru
+          "terminou: $($p.WaitForExit(120000)) codigo $($p.ExitCode)"
+          Get-Content setup.log -TotalCount 40
+          "PATH novo: " + [Environment]::GetEnvironmentVariable('Path', 'User').Replace($antes, '')
+          Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*, HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* -ErrorAction Ignore | Where-Object DisplayName -match 'RS ?Code' | Format-List PSPath, DisplayName, DisplayVersion, Publisher, InstallLocation, UninstallString
+          Get-Process | Where-Object ProcessName -match rscode | Format-Table ProcessName, Path
+          Select-String -Path setup.log -Pattern 'task|Task' | Select-Object -First 20
+          winget list rscode --accept-source-agreements
+          exit 0
+        env:
+          T: ${{ github.token }}
