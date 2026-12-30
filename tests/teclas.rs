@@ -18,7 +18,7 @@ use windows_sys::Win32::{
         Input::KeyboardAndMouse::{
             GetAsyncKeyState, GetKeyboardLayout, HKL, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT,
             KEYEVENTF_KEYUP, KLF_ACTIVATE, LoadKeyboardLayoutW, MAPVK_VK_TO_VSC, MapVirtualKeyExW,
-            SendInput, SetFocus, VK_LSHIFT, VK_MENU, VK_OEM_7, VkKeyScanExW,
+            SendInput, SetFocus, VK_ESCAPE, VK_LSHIFT, VK_MENU, VK_OEM_7, VkKeyScanExW,
         },
         WindowsAndMessaging::{
             CreateWindowExW, DispatchMessageW, ES_MULTILINE, GetForegroundWindow, GetWindowTextW,
@@ -72,10 +72,11 @@ impl Editor {
                 "o foco está preso em \"{}\"",
                 Self(unsafe { GetForegroundWindow() }).texto()
             );
-            // O Windows só cede o foco a quem acabou de receber uma tecla.
-            let alt = apertar(VK_MENU, false, null_mut());
+            // Esc fecha o menu Iniciar, se for ele; e o Windows só cede o foco a
+            // quem acabou de receber uma tecla.
+            let teclas = [VK_ESCAPE, VK_MENU].map(|vk| apertar(vk, false, null_mut())).concat();
             unsafe {
-                SendInput(alt.len() as u32, alt.as_ptr(), size_of::<INPUT>() as i32);
+                SendInput(teclas.len() as u32, teclas.as_ptr(), size_of::<INPUT>() as i32);
                 SetForegroundWindow(janela);
             }
             self.processar(50);

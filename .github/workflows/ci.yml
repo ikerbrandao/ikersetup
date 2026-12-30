@@ -25,13 +25,16 @@ jobs:
           Add-Type -Namespace Win -Name Foco -MemberDefinition '
             [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
             [DllImport("user32.dll")] public static extern int GetWindowThreadProcessId(IntPtr janela, out int processo);'
-          foreach ($i in 1..5) {
+          $calmos = 0
+          for ($i = 0; $i -lt 15 -and $calmos -lt 4; $i++) {
             $id = 0
             [void][Win.Foco]::GetWindowThreadProcessId([Win.Foco]::GetForegroundWindow(), [ref]$id)
             $dono = Get-Process -Id $id
             "foco: $($dono.ProcessName)"
-            if ($dono.ProcessName -notmatch 'WWAHost|CloudExperienceHost|OOBE|ApplicationFrameHost|SearchHost|StartMenu') { break }
-            Stop-Process $dono -Force
+            if ($dono.ProcessName -match 'WWAHost|CloudExperienceHost|OOBE|ApplicationFrameHost|SearchHost|StartMenu') {
+              Stop-Process $dono -Force
+              $calmos = 0
+            } else { $calmos++ }
             Start-Sleep 1
           }
       - run: cargo test --locked
