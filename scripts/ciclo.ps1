@@ -96,7 +96,11 @@ Conferir 'limpar terminou bem' ($LASTEXITCODE -eq 0)
 
 Write-Host '== conferir'
 # Fora as vazias e as que so tem registro de instalacao, sem nada pessoal.
-$dosProgramas = 'chrome|github cli|gitconfig|claude|rscode|vscode|mozilla|firefox|tor browser|codex|ripgrep|steam|epic|discord|squirrel|obs-studio|ikersetup'
+$nomes = @{
+    chrome = 'chrome'; gh = 'github cli|gitconfig'; 'claude-code' = 'claude'; claude = 'claude|squirrel'; rscode = 'rscode|vscode'
+    firefox = 'mozilla|firefox'; tor = 'tor browser'; codex = 'codex|ripgrep'; steam = 'steam'; epic = 'epic'; discord = 'discord|squirrel'; obs = 'obs-studio'
+}
+$dosProgramas = (@('ikersetup') + ($itens | ForEach-Object { $nomes[$_] } | Where-Object { $_ })) -join '|'
 $semNadaPessoal = "$env:ProgramData\obs-studio", "$env:ProgramData\obs-studio-hook", "$env:ProgramData\Epic"
 if (-not (Get-ChildItem "${env:ProgramFiles(x86)}\Epic Games" -Recurse -File -ErrorAction Ignore)) { $semNadaPessoal += "${env:ProgramFiles(x86)}\Epic Games" }
 # Alguns desinstaladores ainda terminam de apagar os arquivos depois de devolver o controle.
@@ -109,7 +113,7 @@ for ($i = 0; $i -lt 30; $i++) {
 Write-Host 'sobrou:'
 foreach ($pasta in $sobrou) {
     Write-Host "   + $pasta"
-    Get-ChildItem $pasta -Depth 1 -Force -ErrorAction Ignore | Select-Object -First 12 | ForEach-Object { Write-Host "       $($_.FullName)" }
+    Get-ChildItem $pasta -Depth 3 -Force -ErrorAction Ignore | Select-Object -First 12 | ForEach-Object { Write-Host "       $($_.FullName)" }
 }
 Conferir 'nada dos programas sobrou' (-not $deles)
 foreach ($chave in 'Valve\Steam', 'Epic Games') { Conferir "registro sem $chave" (-not (Test-Path "HKCU:\Software\$chave")) }

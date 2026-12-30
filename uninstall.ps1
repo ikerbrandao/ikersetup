@@ -11,7 +11,12 @@
 
     # As teclas rodam de uma copia fora desta pasta e continuariam ligadas.
     & "$pasta\ikersetup.exe" teclas desligar
-    Remove-Item $pasta -Recurse -Force
+    # O Windows ainda segura o executavel por um instante depois que ele termina.
+    for ($i = 0; $i -lt 20 -and (Test-Path $pasta); $i++) {
+        Remove-Item $pasta -Recurse -Force -ErrorAction SilentlyContinue
+        if (Test-Path $pasta) { Start-Sleep -Milliseconds 250 }
+    }
+    if (Test-Path $pasta) { throw "nao consegui apagar $pasta; feche o ikersetup e tente de novo" }
     $base = Split-Path $pasta
     if (-not (Get-ChildItem $base -Force)) { Remove-Item $base }
 

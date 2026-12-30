@@ -178,7 +178,7 @@ pub static ITENS: [Item; 16] = [
         Programa {
             origem: Origem::Winget("Valve.Steam"),
             remocao: Remocao::Desinstalador(ArquivosDeProgramasX86(r"Steam\uninstall.exe")),
-            processos: &["steam.exe", "steamwebhelper.exe"],
+            processos: &[],
             rastros: &[
                 ArquivosDeProgramasX86("Steam"),
                 Local("Steam"),
@@ -226,8 +226,8 @@ pub static ITENS: [Item; 16] = [
         "OBS Studio",
         Programa {
             origem: Origem::Winget("OBSProject.OBSStudio"),
-            remocao: Remocao::PelaOrigem,
-            processos: &["obs64.exe"],
+            remocao: Remocao::Desinstalador(ArquivosDeProgramas(r"obs-studio\uninstall.exe")),
+            processos: &[],
             rastros: &[Roaming("obs-studio")],
         },
     ),

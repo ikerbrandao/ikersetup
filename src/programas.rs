@@ -1,6 +1,6 @@
 //! Instalar e remover programas, venham do winget ou de outro lugar.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::{
     diario, processos,
@@ -33,7 +33,8 @@ pub enum Remocao {
 pub struct Programa {
     pub origem: Origem,
     pub remocao: Remocao,
-    /// Executáveis a fechar antes de remover, além dos que rodam das pastas em `rastros`.
+    /// Executáveis a fechar antes de remover, além dos que rodam das pastas em `rastros`
+    /// ou da pasta do desinstalador.
     pub processos: &'static [&'static str],
     pub rastros: &'static [Rastro],
 }
@@ -75,7 +76,13 @@ impl Programa {
     pub fn remover(&self, item: &str, nosso: &diario::Programa) -> Result<bool, String> {
         let rastros: Vec<&Rastro> = self.rastros.iter().filter(|r| nosso.tem(r)).collect();
         // Pela pasta também: o Tor Browser, por exemplo, roda como firefox.exe.
-        let pastas: Vec<PathBuf> = rastros.iter().filter_map(|r| r.caminho().ok()).collect();
+        let mut pastas: Vec<PathBuf> = rastros.iter().filter_map(|r| r.caminho().ok()).collect();
+        if let Remocao::Desinstalador(desinstalador) = &self.remocao
+            && let Some(pasta) =
+                desinstalador.caminho().ok().and_then(|c| c.parent().map(Path::to_path_buf))
+        {
+            pastas.push(pasta);
+        }
         let fechar = || {
             processos::fechar(|executavel| {
                 let nome = executavel.file_name().unwrap_or_default();
