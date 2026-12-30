@@ -1,6 +1,7 @@
 name: Publicar versão
 
-# Para publicar: ajuste a versão no Cargo.toml e envie a tag (ex.: v0.1.0).
+# Para publicar: ajuste a versão no Cargo.toml e crie a tag (ex.: v0.1.0), pelo
+# git ou em "Draft a new release" no site do GitHub.
 on:
   push:
     tags: ["v*"]
@@ -20,6 +21,14 @@ jobs:
       - run: cargo test --locked
       - run: scripts/empacotar.ps1
       - run: Compress-Archive dist/winget/* dist/winget-manifestos.zip
-      - run: gh release create $env:GITHUB_REF_NAME (Get-Item dist/*.zip) --generate-notes
+      - name: Publicar
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          # Se a tag nasceu pelo site do GitHub, a release já existe: só faltam os arquivos.
+          if ((gh release list --json tagName --jq '.[].tagName') -notcontains $tag) {
+            gh release create $tag --verify-tag --generate-notes
+            if ($LASTEXITCODE) { exit 1 }
+          }
+          gh release upload $tag (Get-Item dist/*.zip) --clobber
         env:
           GH_TOKEN: ${{ github.token }}
