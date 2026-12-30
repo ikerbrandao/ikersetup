@@ -1,7 +1,12 @@
 pub mod banner;
+pub mod diario;
 pub mod itens;
+pub mod limpeza;
 pub mod navegador;
 pub mod pares;
+pub mod processos;
+pub mod programas;
+pub mod rastro;
 pub mod registro;
 pub mod rscode;
 pub mod sistema;

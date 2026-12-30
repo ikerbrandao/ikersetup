@@ -6,8 +6,8 @@ use windows_sys::Win32::{
     Foundation::{ERROR_FILE_NOT_FOUND, ERROR_SUCCESS},
     System::Registry::{
         HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, REG_DWORD, REG_SZ, RRF_RT_REG_DWORD,
-        RRF_RT_REG_SZ, RegCloseKey, RegDeleteKeyValueW, RegEnumValueW, RegGetValueW, RegOpenKeyExW,
-        RegSetKeyValueW,
+        RRF_RT_REG_SZ, RegCloseKey, RegDeleteKeyValueW, RegDeleteTreeW, RegEnumValueW,
+        RegGetValueW, RegOpenKeyExW, RegSetKeyValueW,
     },
 };
 
@@ -102,6 +102,15 @@ fn gravar(chave: &str, nome: &str, tipo: u32, dados: *const u8, bytes: usize) ->
 pub fn apagar(chave: &str, nome: &str) -> io::Result<()> {
     let (chave, nome) = (utf16(chave), utf16(nome));
     match unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, chave.as_ptr(), nome.as_ptr()) } {
+        ERROR_FILE_NOT_FOUND => Ok(()),
+        codigo => resultado(codigo),
+    }
+}
+
+/// Apaga uma chave de HKEY_CURRENT_USER com tudo dentro. Não existir conta como sucesso.
+pub fn apagar_chave(chave: &str) -> io::Result<()> {
+    let chave = utf16(chave);
+    match unsafe { RegDeleteTreeW(HKEY_CURRENT_USER, chave.as_ptr()) } {
         ERROR_FILE_NOT_FOUND => Ok(()),
         codigo => resultado(codigo),
     }

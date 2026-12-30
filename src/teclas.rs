@@ -16,7 +16,7 @@ use windows_sys::Win32::{
     },
 };
 
-use crate::{registro, utf16};
+use crate::{registro, sistema, utf16};
 
 /// Existe enquanto o processo das teclas está rodando.
 pub const MUTEX: &str = r"Local\IkerSetupTeclas";
@@ -45,7 +45,7 @@ pub fn ligar() -> io::Result<()> {
     }
     // Roda de uma cópia: assim o winget consegue atualizar ou remover o
     // ikersetup mesmo com as teclas ligadas.
-    insistir(|| fs::copy(caminho_original()?, &instalado))?;
+    sistema::insistir(|| fs::copy(caminho_original()?, &instalado))?;
     registro::gravar_texto(
         INICIAR_COM_WINDOWS,
         NOME_NO_INICIAR,
@@ -60,9 +60,18 @@ pub fn desligar() -> io::Result<()> {
     parar()?;
     let instalado = caminho_instalado()?;
     if instalado.exists() {
-        insistir(|| fs::remove_file(&instalado))?;
+        sistema::insistir(|| fs::remove_file(&instalado))?;
+    }
+    // Só sai se estiver vazia: o install.ps1 deixa o próprio ikersetup ali.
+    if let Some(pasta) = instalado.parent() {
+        let _ = fs::remove_dir(pasta);
     }
     Ok(())
+}
+
+/// Se há algo das teclas neste computador, rodando ou só instalado.
+pub fn instaladas() -> bool {
+    ligadas() || caminho_instalado().is_ok_and(|caminho| caminho.exists())
 }
 
 /// Aplica uma mudança nos pares, se as teclas estiverem ligadas.
@@ -141,16 +150,4 @@ fn esperar(pronto: impl Fn() -> bool, erro: &str) -> io::Result<()> {
         thread::sleep(Duration::from_millis(10));
     }
     Ok(())
-}
-
-/// Logo depois de um processo terminar, o Windows (ou o antivírus) ainda pode
-/// segurar o arquivo por um instante.
-fn insistir<T>(tentar: impl Fn() -> io::Result<T>) -> io::Result<T> {
-    let inicio = Instant::now();
-    loop {
-        match tentar() {
-            Err(_) if inicio.elapsed() < ESPERA => thread::sleep(Duration::from_millis(50)),
-            resultado => return resultado,
-        }
-    }
 }

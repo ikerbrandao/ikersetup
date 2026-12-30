@@ -1,25 +1,32 @@
-//! Tudo o que o Iker Setup sabe fazer. Para incluir um programa, basta uma
-//! linha nova em [`ITENS`] com o ID dele no winget (`winget search nome`).
+//! Tudo o que o Iker Setup sabe fazer. Para incluir um programa, basta um item
+//! novo em [`ITENS`] com o ID dele no winget (`winget search nome`).
 
-use crate::{navegador, rscode, sistema, teclas, winget};
+use crate::{
+    diario, navegador,
+    programas::{Origem, Programa},
+    rastro::Rastro::{AreaDeTrabalho, ArquivosDeProgramas, Credencial, Local, Roaming, Usuario},
+    sistema, teclas,
+    winget::Instalacao,
+};
 
 pub enum Acao {
     TemaEscuro,
     BarraCentralizada,
-    Winget(&'static str),
-    RsCode,
+    Programa(Programa),
     ChromePadrao,
     Teclas,
 }
 
 pub struct Item {
-    /// Nome usado em `ikersetup aplicar <chave>`.
+    /// Nome usado em `ikersetup aplicar <chave>` e no diário.
     pub chave: &'static str,
     pub grupo: &'static str,
     pub nome: &'static str,
     pub nota: &'static str,
     pub acao: Acao,
 }
+
+pub const OPCIONAIS: &str = "Opcionais";
 
 const fn item(
     chave: &'static str,
@@ -31,10 +38,29 @@ const fn item(
     Item { chave, grupo, nome, nota, acao }
 }
 
-pub const ITENS: [Item; 9] = [
+const fn programa(
+    chave: &'static str,
+    grupo: &'static str,
+    nome: &'static str,
+    programa: Programa,
+) -> Item {
+    item(chave, grupo, nome, "", Acao::Programa(programa))
+}
+
+pub static ITENS: [Item; 16] = [
     item("tema", "Windows", "Tema escuro", "", Acao::TemaEscuro),
     item("barra", "Windows", "Barra de tarefas centralizada", "", Acao::BarraCentralizada),
-    item("chrome", "Programas", "Google Chrome", "", Acao::Winget("Google.Chrome")),
+    programa(
+        "chrome",
+        "Programas",
+        "Google Chrome",
+        Programa {
+            origem: Origem::Winget("Google.Chrome"),
+            sinal: None,
+            processos: &["chrome.exe"],
+            rastros: &[Local(r"Google\Chrome\User Data")],
+        },
+    ),
     item(
         "chrome-padrao",
         "Programas",
@@ -42,11 +68,140 @@ pub const ITENS: [Item; 9] = [
         "pede um clique seu no final",
         Acao::ChromePadrao,
     ),
-    item("gh", "Programas", "GitHub CLI", "", Acao::Winget("GitHub.cli")),
-    item("claude-code", "Programas", "Claude Code", "", Acao::Winget("Anthropic.ClaudeCode")),
-    item("claude", "Programas", "Claude (aplicativo)", "", Acao::Winget("Anthropic.Claude")),
-    item("rscode", "Programas", "RS Code", "", Acao::RsCode),
+    programa(
+        "gh",
+        "Programas",
+        "GitHub CLI",
+        Programa {
+            origem: Origem::Winget("GitHub.cli"),
+            sinal: None,
+            processos: &["gh.exe"],
+            rastros: &[
+                Roaming("GitHub CLI"),
+                Local("GitHub CLI"),
+                Usuario(".gitconfig"),
+                Credencial("gh:github.com"),
+                Credencial("git:https://github.com"),
+            ],
+        },
+    ),
+    programa(
+        "claude-code",
+        "Programas",
+        "Claude Code",
+        Programa {
+            origem: Origem::Winget("Anthropic.ClaudeCode"),
+            sinal: None,
+            processos: &["claude.exe"],
+            rastros: &[Usuario(".claude"), Usuario(".claude.json")],
+        },
+    ),
+    programa(
+        "claude",
+        "Programas",
+        "Claude (aplicativo)",
+        Programa {
+            origem: Origem::Winget("Anthropic.Claude"),
+            sinal: None,
+            processos: &["claude.exe"],
+            rastros: &[Roaming("Claude"), Local("Claude"), Local("AnthropicClaude")],
+        },
+    ),
+    programa(
+        "rscode",
+        "Programas",
+        "RS Code",
+        Programa {
+            origem: Origem::RsCode,
+            sinal: None,
+            processos: &["rscode.exe"],
+            rastros: &[Roaming("RSCode"), Usuario(".rscode"), Local(r"Programs\RSCode")],
+        },
+    ),
     item("teclas", "Teclado", "Teclas inteligentes", "( ) [ ] { } \" \" ' '", Acao::Teclas),
+    programa(
+        "firefox",
+        OPCIONAIS,
+        "Firefox",
+        Programa {
+            origem: Origem::Winget("Mozilla.Firefox.pt-BR"),
+            // Em outro idioma é outro pacote, e instalar por cima trocaria o do dono.
+            sinal: Some(ArquivosDeProgramas(r"Mozilla Firefox\firefox.exe")),
+            processos: &["firefox.exe"],
+            rastros: &[Roaming(r"Mozilla\Firefox"), Local(r"Mozilla\Firefox")],
+        },
+    ),
+    programa(
+        "tor",
+        OPCIONAIS,
+        "Tor Browser",
+        Programa {
+            origem: Origem::Winget("TorProject.TorBrowser"),
+            // É só uma pasta na Área de Trabalho: nem o Windows sabe que ele existe.
+            sinal: Some(AreaDeTrabalho("Tor Browser")),
+            processos: &[],
+            rastros: &[AreaDeTrabalho("Tor Browser")],
+        },
+    ),
+    programa(
+        "codex",
+        OPCIONAIS,
+        "Codex (OpenAI)",
+        Programa {
+            origem: Origem::Winget("OpenAI.Codex"),
+            sinal: None,
+            processos: &["codex.exe"],
+            rastros: &[Usuario(".codex")],
+        },
+    ),
+    programa(
+        "steam",
+        OPCIONAIS,
+        "Steam",
+        Programa {
+            origem: Origem::Winget("Valve.Steam"),
+            sinal: None,
+            processos: &["steam.exe", "steamwebhelper.exe"],
+            rastros: &[Local("Steam")],
+        },
+    ),
+    programa(
+        "epic",
+        OPCIONAIS,
+        "Epic Games",
+        Programa {
+            origem: Origem::Winget("EpicGames.EpicGamesLauncher"),
+            sinal: None,
+            processos: &["EpicGamesLauncher.exe", "EpicWebHelper.exe"],
+            rastros: &[Local("EpicGamesLauncher"), Local("Epic Games")],
+        },
+    ),
+    programa(
+        "discord",
+        OPCIONAIS,
+        "Discord",
+        Programa {
+            // No ARM, o instalador comum trava.
+            origem: Origem::WingetPorProcessador {
+                x64: "Discord.Discord",
+                arm: "Discord.Discord.arm64",
+            },
+            sinal: None,
+            processos: &["Discord.exe"],
+            rastros: &[Roaming("discord"), Local("Discord"), AreaDeTrabalho("Discord.lnk")],
+        },
+    ),
+    programa(
+        "obs",
+        OPCIONAIS,
+        "OBS Studio",
+        Programa {
+            origem: Origem::Winget("OBSProject.OBSStudio"),
+            sinal: None,
+            processos: &["obs64.exe"],
+            rastros: &[Roaming("obs-studio")],
+        },
+    ),
 ];
 
 pub enum Desfecho {
@@ -58,35 +213,43 @@ pub enum Desfecho {
 }
 
 impl Item {
+    pub fn opcional(&self) -> bool {
+        self.grupo == OPCIONAIS
+    }
+
     pub fn aplicar(&self) -> Desfecho {
         self.tentar().unwrap_or_else(Desfecho::Falhou)
     }
 
     fn tentar(&self) -> Result<Desfecho, String> {
-        match self.acao {
+        match &self.acao {
             Acao::TemaEscuro if sistema::tema_escuro_ativo() => return Ok(Desfecho::JaEstava),
-            Acao::TemaEscuro => sistema::ativar_tema_escuro().map_err(|e| e.to_string())?,
+            Acao::TemaEscuro => {
+                sistema::ativar_tema_escuro(self.chave).map_err(|e| e.to_string())?;
+            }
             Acao::BarraCentralizada if !sistema::windows_11() => {
                 return Ok(Desfecho::Atencao("só existe no Windows 11".to_string()));
             }
             Acao::BarraCentralizada if sistema::barra_centralizada() => {
                 return Ok(Desfecho::JaEstava);
             }
-            Acao::BarraCentralizada => sistema::centralizar_barra().map_err(|e| e.to_string())?,
-            Acao::Winget(id) => match winget::instalar(id)? {
-                winget::Instalacao::Nova => {}
-                winget::Instalacao::JaExistia => return Ok(Desfecho::JaEstava),
-                winget::Instalacao::PrecisaReiniciar => {
+            Acao::BarraCentralizada => {
+                sistema::centralizar_barra(self.chave).map_err(|e| e.to_string())?;
+            }
+            Acao::Programa(Programa { origem: Origem::RsCode, .. })
+                if sistema::processador_arm() =>
+            {
+                return Ok(Desfecho::Atencao("ainda não tem versão para Windows ARM".to_string()));
+            }
+            Acao::Programa(programa) => match programa.instalar(self.chave)? {
+                Instalacao::Nova => {}
+                Instalacao::JaExistia => return Ok(Desfecho::JaEstava),
+                Instalacao::PrecisaReiniciar => {
                     return Ok(Desfecho::Atencao(
                         "reinicie o computador para concluir".to_string(),
                     ));
                 }
             },
-            Acao::RsCode if rscode::instalado() => return Ok(Desfecho::JaEstava),
-            Acao::RsCode if sistema::processador_arm() => {
-                return Ok(Desfecho::Atencao("ainda não tem versão para Windows ARM".to_string()));
-            }
-            Acao::RsCode => rscode::instalar()?,
             Acao::ChromePadrao if !navegador::chrome_instalado() => {
                 return Err("o Chrome não está instalado".to_string());
             }
@@ -96,6 +259,7 @@ impl Item {
                 if !crate::ui::esperar_clique(navegador::chrome_e_padrao) {
                     return Ok(Desfecho::Atencao("falta clicar em \"Definir padrão\"".to_string()));
                 }
+                diario::anotar(self.chave, &["trocado".to_string()]).map_err(|e| e.to_string())?;
             }
             // Mesmo já ligadas, refaz: é assim que uma versão nova entra no lugar.
             Acao::Teclas => teclas::ligar().map_err(|e| e.to_string())?,

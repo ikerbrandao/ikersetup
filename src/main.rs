@@ -1,6 +1,10 @@
 use std::{env, io, process::ExitCode};
 
-use ikersetup::{itens::ITENS, teclas, ui};
+use ikersetup::{
+    itens::ITENS,
+    teclas,
+    ui::{self, Escolha},
+};
 
 const AJUDA: &str = "\
 Uso:
@@ -9,7 +13,9 @@ Uso:
   ikersetup teclas ligar        liga (e inicia com o Windows)
   ikersetup teclas desligar     desliga e remove deste computador
   ikersetup teclas status       diz se estão ligadas
-  ikersetup aplicar [item...]   aplica sem abrir o menu (sem item, aplica tudo)
+  ikersetup aplicar [item...]   aplica sem abrir o menu (sem item, tudo menos os opcionais)
+  ikersetup limpar              desfaz o que ele fez, para devolver o computador
+  ikersetup limpar --sim        o mesmo, sem perguntar
   ikersetup --version           mostra a versão";
 
 fn main() -> ExitCode {
@@ -28,14 +34,26 @@ fn main() -> ExitCode {
 fn executar(argumentos: &[&str]) -> io::Result<bool> {
     match argumentos {
         [] => match ui::menu()? {
-            Some(escolhidos) => return ui::aplicar(escolhidos),
-            None => return Ok(true),
+            Escolha::Aplicar(escolhidos) => return ui::aplicar(escolhidos),
+            Escolha::Limpar(escolhidos) => return ui::limpar(&escolhidos),
+            Escolha::Sair => {}
         },
-        ["aplicar"] => return ui::aplicar((0..ITENS.len()).collect()),
+        ["aplicar"] => {
+            return ui::aplicar((0..ITENS.len()).filter(|i| !ITENS[*i].opcional()).collect());
+        }
         ["aplicar", chaves @ ..] => {
             let escolhidos =
                 chaves.iter().map(|chave| procurar(chave)).collect::<Result<_, _>>()?;
             return ui::aplicar(escolhidos);
+        }
+        ["limpar"] => {
+            if let Some(escolhidos) = ui::tela_limpeza()? {
+                return ui::limpar(&escolhidos);
+            }
+        }
+        ["limpar", "--sim"] => {
+            let tudo: Vec<usize> = ui::a_desfazer().into_iter().map(|(i, _)| i).collect();
+            return ui::limpar(&tudo);
         }
         ["teclas"] => ui::tela_teclas()?,
         ["teclas", "ligar"] => {

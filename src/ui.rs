@@ -1,6 +1,7 @@
 //! As telas no terminal.
 
 use std::{
+    env,
     io::{self, Write, stdout},
     time::Duration,
 };
@@ -18,13 +19,15 @@ use crossterm::{
 
 use crate::{
     banner::{self, BANNER},
-    itens::{Acao, Desfecho, ITENS},
+    itens::{Acao, Desfecho, ITENS, Item},
+    limpeza,
     pares::{self, PARES},
     teclas,
 };
 
 const DESTAQUE: Color = Color::Cyan;
 const APAGADO: Color = Color::DarkGrey;
+const REMOVER: &str = "https://raw.githubusercontent.com/ikerbrandao/ikersetup/main/uninstall.ps1";
 /// Linhas que o menu ocupa abaixo da arte de abertura.
 const ALTURA_DO_MENU: u16 = 21;
 
@@ -135,59 +138,205 @@ fn abertura(saida: &mut impl Write, linhas_abaixo: u16) -> io::Result<()> {
     linha(saida, APAGADO, &format!("  v{}", env!("CARGO_PKG_VERSION")))
 }
 
-/// Mostra o menu com tudo marcado. Devolve os índices escolhidos em [`ITENS`],
-/// ou `None` se a pessoa saiu sem instalar.
-pub fn menu() -> io::Result<Option<Vec<usize>>> {
-    let mut marcados = [true; ITENS.len()];
-    let mut foco = 0;
+pub enum Escolha {
+    /// Índices em [`ITENS`].
+    Aplicar(Vec<usize>),
+    Limpar(Vec<usize>),
+    Sair,
+}
+
+/// Uma lista de itens para marcar, com setas e espaço.
+struct Lista {
+    /// Índice em [`ITENS`] e a nota ao lado do nome.
+    linhas: Vec<(usize, &'static str)>,
+    marcados: [bool; ITENS.len()],
+    foco: usize,
+}
+
+impl Lista {
+    fn nova(linhas: Vec<(usize, &'static str)>, marcados: bool) -> Self {
+        Self { linhas, marcados: [marcados; ITENS.len()], foco: 0 }
+    }
+
+    /// Os itens de sempre, ou os opcionais, com a nota de cada um.
+    fn de_itens(opcionais: bool) -> Self {
+        let linhas = (0..ITENS.len())
+            .filter(|i| ITENS[*i].opcional() == opcionais)
+            .map(|i| (i, ITENS[i].nota))
+            .collect();
+        Self::nova(linhas, !opcionais)
+    }
+
+    fn escolhidos(&self) -> Vec<usize> {
+        self.linhas.iter().map(|(i, _)| *i).filter(|i| self.marcados[*i]).collect()
+    }
+
+    /// Move o foco ou marca, se a tecla for dessas.
+    fn tratar(&mut self, tecla: KeyCode) {
+        let total = self.linhas.len();
+        match tecla {
+            KeyCode::Up => self.foco = (self.foco + total - 1) % total,
+            KeyCode::Down => self.foco = (self.foco + 1) % total,
+            KeyCode::Char(' ') => {
+                let marcado = &mut self.marcados[self.linhas[self.foco].0];
+                *marcado = !*marcado;
+            }
+            KeyCode::Char('a' | 'A') => {
+                let todos = self.escolhidos().len() == total;
+                self.linhas.iter().for_each(|(i, _)| self.marcados[*i] = !todos);
+            }
+            _ => {}
+        }
+    }
+
+    fn desenhar(&self, saida: &mut impl Write, com_grupos: bool) -> io::Result<()> {
+        let mut grupo = "";
+        for (posicao, (i, nota)) in self.linhas.iter().enumerate() {
+            let item = &ITENS[*i];
+            if com_grupos && item.grupo != grupo {
+                grupo = item.grupo;
+                linha(saida, APAGADO, "")?;
+                linha(saida, Color::Reset, &format!("  {grupo}"))?;
+            }
+            caixa(saida, posicao == self.foco, self.marcados[*i], item.nome, nota)?;
+        }
+        linha(saida, APAGADO, "")
+    }
+}
+
+/// O menu principal, com tudo marcado menos os opcionais.
+pub fn menu() -> io::Result<Escolha> {
+    let mut principais = Lista::de_itens(false);
+    let mut opcionais = Lista::de_itens(true);
     let _tela = Tela::abrir()?;
     loop {
-        desenhar_menu(&marcados, foco)?;
+        let escolhidos = [principais.escolhidos(), opcionais.escolhidos()].concat();
+        desenhar_menu(&principais, escolhidos.len(), opcionais.escolhidos().len())?;
         match proxima_tecla()? {
-            Some(KeyCode::Up) => foco = (foco + ITENS.len() - 1) % ITENS.len(),
-            Some(KeyCode::Down) => foco = (foco + 1) % ITENS.len(),
-            Some(KeyCode::Char(' ')) => marcados[foco] = !marcados[foco],
-            Some(KeyCode::Char('a' | 'A')) => {
-                marcados = [!marcados.iter().all(|marcado| *marcado); ITENS.len()];
+            Some(KeyCode::Enter) if !escolhidos.is_empty() => {
+                return Ok(Escolha::Aplicar(escolhidos));
             }
+            Some(KeyCode::Esc) => return Ok(Escolha::Sair),
+            Some(KeyCode::Char('o' | 'O')) => navegar_opcionais(&mut opcionais)?,
             Some(KeyCode::Char('t' | 'T')) => navegar_teclas()?,
-            Some(KeyCode::Enter) if marcados.contains(&true) => {
-                return Ok(Some((0..ITENS.len()).filter(|i| marcados[*i]).collect()));
+            Some(KeyCode::Char('l' | 'L')) => {
+                if let Some(escolhidos) = navegar_limpeza()? {
+                    return Ok(Escolha::Limpar(escolhidos));
+                }
             }
-            Some(KeyCode::Esc) => return Ok(None),
-            _ => {}
+            Some(tecla) => principais.tratar(tecla),
+            None => {}
         }
     }
 }
 
-fn desenhar_menu(marcados: &[bool; ITENS.len()], foco: usize) -> io::Result<()> {
+fn desenhar_menu(principais: &Lista, total: usize, opcionais: usize) -> io::Result<()> {
     let mut saida = stdout().lock();
     queue!(saida, MoveTo(0, 0))?;
     abertura(&mut saida, ALTURA_DO_MENU)?;
-    let mut grupo = "";
-    for (i, item) in ITENS.iter().enumerate() {
-        if item.grupo != grupo {
-            grupo = item.grupo;
-            linha(&mut saida, APAGADO, "")?;
-            linha(&mut saida, Color::Reset, &format!("  {grupo}"))?;
-        }
-        caixa(&mut saida, i == foco, marcados[i], item.nome, item.nota)?;
-    }
-    linha(&mut saida, APAGADO, "")?;
-    let botao = match marcados.iter().filter(|marcado| **marcado).count() {
+    principais.desenhar(&mut saida, true)?;
+    let botao = match total {
         0 => "  Marque pelo menos um item".to_string(),
         1 => "  Enter  aplicar 1 item".to_string(),
         total => format!("  Enter  aplicar {total} itens"),
     };
     linha(&mut saida, DESTAQUE, &botao)?;
+    let opcionais = match opcionais {
+        0 => String::new(),
+        1 => " (1 marcado)".to_string(),
+        total => format!(" ({total} marcados)"),
+    };
+    let outras =
+        format!("  O opcionais{opcionais}   T teclas inteligentes   L limpar o computador");
+    linha(&mut saida, Color::Reset, &outras)?;
+    rodape(&mut saida, "  ↑↓ mover   Espaço marcar   A todos/nenhum   Esc sair")
+}
+
+/// A última linha da tela: escreve, limpa o resto e mostra tudo de uma vez.
+fn rodape(saida: &mut impl Write, texto: &str) -> io::Result<()> {
     queue!(
         saida,
         SetForegroundColor(APAGADO),
-        Print("  ↑↓ mover   Espaço marcar   A todos/nenhum   T teclas inteligentes   Esc sair"),
+        Print(texto),
         ResetColor,
         Clear(ClearType::FromCursorDown)
     )?;
     saida.flush()
+}
+
+/// O começo de toda tela secundária: a arte, um título e uma explicação.
+fn cabecalho(saida: &mut impl Write, titulo: &str, explicacao: &str) -> io::Result<()> {
+    queue!(saida, MoveTo(0, 0))?;
+    abertura(saida, ALTURA_DO_MENU)?;
+    linha(saida, APAGADO, "")?;
+    linha(saida, Color::Reset, &format!("  {titulo}"))?;
+    linha(saida, APAGADO, &format!("  {explicacao}"))?;
+    linha(saida, APAGADO, "")
+}
+
+fn navegar_opcionais(opcionais: &mut Lista) -> io::Result<()> {
+    loop {
+        let mut saida = stdout().lock();
+        cabecalho(
+            &mut saida,
+            "Programas opcionais",
+            "O que você marcar aqui entra junto com o resto quando aplicar.",
+        )?;
+        opcionais.desenhar(&mut saida, false)?;
+        rodape(&mut saida, "  ↑↓ mover   Espaço marcar   A todos/nenhum   Enter voltar ao menu")?;
+        match proxima_tecla()? {
+            Some(KeyCode::Enter | KeyCode::Esc) => return Ok(()),
+            Some(tecla) => opcionais.tratar(tecla),
+            None => {}
+        }
+    }
+}
+
+/// A limpeza em tela própria. Devolve o que foi confirmado, ou `None`.
+pub fn tela_limpeza() -> io::Result<Option<Vec<usize>>> {
+    let _tela = Tela::abrir()?;
+    navegar_limpeza()
+}
+
+fn navegar_limpeza() -> io::Result<Option<Vec<usize>>> {
+    let mut lista = Lista::nova(a_desfazer(), true);
+    let mut confirmando = false;
+    loop {
+        let mut saida = stdout().lock();
+        cabecalho(
+            &mut saida,
+            "Limpar este computador",
+            "Desfaz só o que o Iker Setup fez aqui. O que já era do dono fica.",
+        )?;
+        if lista.linhas.is_empty() {
+            linha(&mut saida, Color::Reset, "  Não há nada do Iker Setup para desfazer.")?;
+            linha(&mut saida, APAGADO, "")?;
+            rodape(&mut saida, "  Esc voltar")?;
+            while !matches!(proxima_tecla()?, Some(KeyCode::Esc | KeyCode::Enter)) {}
+            return Ok(None);
+        }
+        lista.desenhar(&mut saida, false)?;
+        if confirmando {
+            linha(&mut saida, Color::Red, "  Os programas serão fechados, e os dados não voltam.")?;
+            rodape(&mut saida, "  S confirma   qualquer outra tecla cancela")?;
+        } else {
+            linha(&mut saida, DESTAQUE, "  Enter  limpar o que está marcado")?;
+            rodape(&mut saida, "  ↑↓ mover   Espaço marcar   A todos/nenhum   Esc voltar")?;
+        }
+        match proxima_tecla()? {
+            Some(KeyCode::Char('s' | 'S')) if confirmando => return Ok(Some(lista.escolhidos())),
+            Some(_) if confirmando => confirmando = false,
+            Some(KeyCode::Enter) => confirmando = !lista.escolhidos().is_empty(),
+            Some(KeyCode::Esc) => return Ok(None),
+            Some(tecla) => lista.tratar(tecla),
+            None => {}
+        }
+    }
+}
+
+/// O que há para desfazer: índice em [`ITENS`] e o que será feito.
+pub fn a_desfazer() -> Vec<(usize, &'static str)> {
+    ITENS.iter().enumerate().filter_map(|(i, item)| Some((i, item.a_desfazer()?))).collect()
 }
 
 /// Tela de gerenciamento das teclas inteligentes. Cada mudança vale na hora.
@@ -230,16 +379,11 @@ fn desenhar_teclas(
     erro: Option<&io::Error>,
 ) -> io::Result<()> {
     let mut saida = stdout().lock();
-    queue!(saida, MoveTo(0, 0))?;
-    abertura(&mut saida, ALTURA_DO_MENU)?;
-    linha(&mut saida, APAGADO, "")?;
-    linha(&mut saida, Color::Reset, "  Teclas inteligentes")?;
-    linha(
+    cabecalho(
         &mut saida,
-        APAGADO,
-        "  Digite a abertura e o par se fecha sozinho, com o cursor no meio.",
+        "Teclas inteligentes",
+        "Digite a abertura e o par se fecha sozinho, com o cursor no meio.",
     )?;
-    linha(&mut saida, APAGADO, "")?;
     let nota = if ligadas { "e iniciam com o Windows" } else { "nada instalado neste computador" };
     caixa(&mut saida, foco == 0, ligadas, "Ligadas", nota)?;
     linha(&mut saida, APAGADO, "")?;
@@ -250,22 +394,38 @@ fn desenhar_teclas(
     linha(&mut saida, APAGADO, "")?;
     let aviso = erro.map(|erro| format!("  Não deu certo: {erro}")).unwrap_or_default();
     linha(&mut saida, Color::Red, &aviso)?;
-    queue!(
-        saida,
-        SetForegroundColor(APAGADO),
-        Print("  ↑↓ mover   Espaço ligar/desligar   Esc voltar"),
-        ResetColor,
-        Clear(ClearType::FromCursorDown)
-    )?;
-    saida.flush()
+    rodape(&mut saida, "  ↑↓ mover   Espaço ligar/desligar   Esc voltar")
 }
 
-/// Aplica os itens escolhidos, um a um, e mostra o resumo no fim. Devolve se
-/// nenhum falhou.
+/// Aplica os itens escolhidos e mostra o resumo. Devolve se nenhum falhou.
 pub fn aplicar(mut escolhidos: Vec<usize>) -> io::Result<bool> {
     // O que depende de um clique fica por último, para o resto andar sozinho.
     escolhidos.sort_by_key(|i| matches!(ITENS[*i].acao, Acao::ChromePadrao));
+    let deu_certo = executar(&escolhidos, Item::aplicar)?;
+    println!("  Programas novos no terminal (gh, claude, rscode) aparecem ao abrir outra janela.");
+    println!("  Para gerenciar as teclas depois: ikersetup teclas");
+    println!("  Para desfazer tudo antes de devolver o computador: ikersetup limpar");
+    Ok(deu_certo)
+}
 
+/// Desfaz os itens escolhidos e mostra o resumo. Devolve se nenhum falhou.
+pub fn limpar(escolhidos: &[usize]) -> io::Result<bool> {
+    let deu_certo = executar(escolhidos, Item::desfazer)?;
+    limpeza::encerrar()?;
+    println!("  Confira à mão: se você entrou com sua conta num navegador que já existia,");
+    println!("  remova o seu perfil dele; e veja se ficou algo seu em Downloads ou em .ssh.");
+    println!("  Por fim, para remover o próprio Iker Setup:");
+    // O winget guarda os programas dele numa pasta própria.
+    if env::current_exe()?.canonicalize()?.to_string_lossy().contains(r"\WinGet\") {
+        println!("    winget uninstall --id IkerBrandao.IkerSetup");
+    } else {
+        println!("    irm {REMOVER} | iex");
+    }
+    Ok(deu_certo)
+}
+
+/// Roda a ação em cada item, um a um, e mostra o resumo no fim.
+fn executar(escolhidos: &[usize], acao: impl Fn(&Item) -> Desfecho) -> io::Result<bool> {
     let mut saida = stdout();
     abertura(&mut saida, 0)?;
     let mut desfechos = Vec::new();
@@ -274,7 +434,7 @@ pub fn aplicar(mut escolhidos: Vec<usize>) -> io::Result<bool> {
         let titulo = format!("  [{}/{}] {}", posicao + 1, escolhidos.len(), ITENS[*i].nome);
         linha(&mut saida, DESTAQUE, &titulo)?;
         saida.flush()?;
-        desfechos.push(ITENS[*i].aplicar());
+        desfechos.push(acao(&ITENS[*i]));
     }
 
     linha(&mut saida, APAGADO, "")?;
@@ -291,12 +451,6 @@ pub fn aplicar(mut escolhidos: Vec<usize>) -> io::Result<bool> {
         linha(&mut saida, APAGADO, detalhe)?;
     }
     linha(&mut saida, APAGADO, "")?;
-    linha(
-        &mut saida,
-        APAGADO,
-        "  Programas novos no terminal (gh, claude, rscode) aparecem ao abrir outra janela.",
-    )?;
-    linha(&mut saida, APAGADO, "  Para gerenciar as teclas depois: ikersetup teclas")?;
     saida.flush()?;
     Ok(!desfechos.iter().any(|desfecho| matches!(desfecho, Desfecho::Falhou(_))))
 }

@@ -55,13 +55,23 @@ pub fn chrome_e_padrao() -> bool {
 /// Abre as Configurações na página de padrões do Chrome (no Windows 10, na
 /// página geral de aplicativos padrão).
 pub fn abrir_configuracoes() -> Result<(), String> {
-    let endereco = match registro_do_chrome() {
-        Some(chrome) if sistema::windows_11() => format!("ms-settings:defaultapps?{chrome}"),
-        _ => "ms-settings:defaultapps".to_string(),
-    };
-    let (abrir, endereco) = (utf16("open"), utf16(&endereco));
+    match registro_do_chrome() {
+        Some(chrome) if sistema::windows_11() => {
+            abrir(&format!("ms-settings:defaultapps?{chrome}"))
+        }
+        _ => abrir_padroes(),
+    }
+}
+
+/// Abre a página geral de aplicativos padrão.
+pub fn abrir_padroes() -> Result<(), String> {
+    abrir("ms-settings:defaultapps")
+}
+
+fn abrir(endereco: &str) -> Result<(), String> {
+    let (verbo, endereco) = (utf16("open"), utf16(endereco));
     let codigo = unsafe {
-        ShellExecuteW(null_mut(), abrir.as_ptr(), endereco.as_ptr(), null(), null(), SW_SHOWNORMAL)
+        ShellExecuteW(null_mut(), verbo.as_ptr(), endereco.as_ptr(), null(), null(), SW_SHOWNORMAL)
     };
     // Por herança do Windows de 16 bits, sucesso é qualquer valor acima de 32.
     if codigo as isize > 32 {

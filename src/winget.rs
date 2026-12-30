@@ -1,4 +1,5 @@
-//! Instalação de programas pelo winget.
+//! Instalação e remoção de programas pelo winget, que já escolhe a versão mais
+//! recente e a certa para o processador.
 
 use std::{io, process::Command};
 
@@ -9,6 +10,7 @@ pub enum Instalacao {
 }
 
 // https://github.com/microsoft/winget-cli/blob/master/doc/windows/package-manager/winget/returnCodes.md
+const NAO_ENCONTRADO: u32 = 0x8A15_0014;
 const SEM_ATUALIZACAO: u32 = 0x8A15_002B;
 const JA_INSTALADO: u32 = 0x8A15_0061;
 const REINICIE_PARA_CONCLUIR: u32 = 0x8A15_0109;
@@ -17,10 +19,33 @@ const CANCELADO: u32 = 0x8A15_010C;
 /// Instala um pacote mostrando o progresso do próprio winget. O que já estiver
 /// no computador fica como está, sem atualizar.
 pub fn instalar(id: &str) -> Result<Instalacao, String> {
+    match executar("install", id, &["--no-upgrade", "--accept-package-agreements"])? {
+        0 => Ok(Instalacao::Nova),
+        SEM_ATUALIZACAO | JA_INSTALADO => Ok(Instalacao::JaExistia),
+        REINICIE_PARA_CONCLUIR => Ok(Instalacao::PrecisaReiniciar),
+        CANCELADO => Err("instalação cancelada".to_string()),
+        codigo => Err(falha(codigo)),
+    }
+}
+
+/// Desinstala um pacote. Se ele já não estiver lá, tudo certo.
+pub fn desinstalar(id: &str) -> Result<(), String> {
+    match executar("uninstall", id, &[])? {
+        0 | NAO_ENCONTRADO => Ok(()),
+        CANCELADO => Err("remoção cancelada".to_string()),
+        codigo => Err(falha(codigo)),
+    }
+}
+
+fn falha(codigo: u32) -> String {
+    format!("falhou; para saber o motivo: winget error 0x{codigo:08X}")
+}
+
+fn executar(comando: &str, id: &str, opcoes: &[&str]) -> Result<u32, String> {
     let saida = Command::new("winget")
-        .args(["install", "--exact", "--id", id, "--source", "winget"])
-        .args(["--silent", "--no-upgrade", "--disable-interactivity"])
-        .args(["--accept-package-agreements", "--accept-source-agreements"])
+        .args([comando, "--exact", "--id", id, "--source", "winget", "--silent"])
+        .args(["--disable-interactivity", "--accept-source-agreements"])
+        .args(opcoes)
         .status()
         .map_err(|erro| match erro.kind() {
             io::ErrorKind::NotFound => {
@@ -29,11 +54,5 @@ pub fn instalar(id: &str) -> Result<Instalacao, String> {
             }
             _ => format!("não consegui abrir o winget: {erro}"),
         })?;
-    match saida.code().unwrap_or(-1) as u32 {
-        0 => Ok(Instalacao::Nova),
-        SEM_ATUALIZACAO | JA_INSTALADO => Ok(Instalacao::JaExistia),
-        REINICIE_PARA_CONCLUIR => Ok(Instalacao::PrecisaReiniciar),
-        CANCELADO => Err("instalação cancelada".to_string()),
-        codigo => Err(format!("falhou; para saber o motivo: winget error 0x{codigo:08X}")),
-    }
+    Ok(saida.code().unwrap_or(-1) as u32)
 }

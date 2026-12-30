@@ -8,18 +8,19 @@ use std::{
     env, fs,
     path::{Path, PathBuf},
     process::{Command, Stdio},
+    thread,
+    time::{Duration, Instant},
 };
 
 const VERSOES: &str = "https://github.com/rokartur/rscode/releases";
+const PASTA: &str = r"Programs\RSCode";
 const ASSINANTE: &str = "Open Source Developer Artur Rok";
 
 pub fn instalado() -> bool {
-    [("LOCALAPPDATA", r"Programs\RSCode"), ("ProgramFiles", "RSCode")].iter().any(
-        |(base, pasta)| {
-            env::var_os(base)
-                .is_some_and(|base| Path::new(&base).join(pasta).join("rscode.exe").exists())
-        },
-    )
+    [("LOCALAPPDATA", PASTA), ("ProgramFiles", "RSCode")].iter().any(|(base, pasta)| {
+        env::var_os(base)
+            .is_some_and(|base| Path::new(&base).join(pasta).join("rscode.exe").exists())
+    })
 }
 
 /// Baixa, confere e instala a versão mais recente, só para o usuário atual.
@@ -30,9 +31,28 @@ pub fn instalar() -> Result<(), String> {
     let instalador = env::temp_dir().join(&nome);
     let resultado = baixar(&format!("{VERSOES}/download/v{versao}/{nome}"), &instalador)
         .and_then(|()| conferir_assinatura(&instalador))
-        .and_then(|()| executar(&instalador));
+        .and_then(|()| silencioso(&instalador, "o instalador"));
     let _ = fs::remove_file(&instalador);
     resultado
+}
+
+/// O desinstalador que o próprio RS Code deixa junto dele.
+pub fn desinstalar() -> Result<(), String> {
+    let pasta = Path::new(&env::var_os("LOCALAPPDATA").unwrap_or_default()).join(PASTA);
+    let desinstalador = pasta.join("unins000.exe");
+    if !desinstalador.exists() {
+        return Ok(());
+    }
+    silencioso(&desinstalador, "o desinstalador")?;
+    // Ele continua a partir de uma cópia temporária depois de devolver o controle.
+    let inicio = Instant::now();
+    while pasta.join("rscode.exe").exists() {
+        if inicio.elapsed() > Duration::from_secs(60) {
+            return Err("o desinstalador não terminou".to_string());
+        }
+        thread::sleep(Duration::from_millis(200));
+    }
+    Ok(())
 }
 
 /// O endereço ".../releases/latest" redireciona para ".../releases/tag/v1.2.3".
@@ -87,14 +107,15 @@ fn conferir_assinatura(arquivo: &Path) -> Result<(), String> {
     }
 }
 
-fn executar(instalador: &Path) -> Result<(), String> {
-    let saida = Command::new(instalador)
+/// Roda o instalador ou o desinstalador, que aceitam as mesmas opções.
+fn silencioso(programa: &Path, nome: &str) -> Result<(), String> {
+    let saida = Command::new(programa)
         .args(["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", "/MERGETASKS=!runcode"])
         .status()
-        .map_err(|erro| format!("não consegui abrir o instalador: {erro}"))?;
+        .map_err(|erro| format!("não consegui abrir {nome}: {erro}"))?;
     match saida.code() {
         Some(0) => Ok(()),
-        codigo => Err(format!("o instalador falhou (código {})", codigo.unwrap_or(-1))),
+        codigo => Err(format!("{nome} falhou (código {})", codigo.unwrap_or(-1))),
     }
 }
 

@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: ["main"]
+    branches: ["**"]
   pull_request:
 
 permissions:
@@ -57,6 +57,9 @@ jobs:
       fail-fast: false
       matrix:
         windows: [windows-11-arm, windows-latest]
+        itens:
+          - tema barra gh claude-code claude rscode chrome teclas
+          - firefox tor codex steam epic discord obs
     runs-on: ${{ matrix.windows }}
     steps:
       - uses: actions/checkout@v4
@@ -91,12 +94,12 @@ jobs:
           ikersetup --version
           ikersetup teclas ligar
           if ((ikersetup teclas status) -ne 'ligadas') { exit 1 }
-      - name: Aparência e programas
+      - name: Aplicar, usar e limpar
+        run: scripts/ciclo.ps1 -Itens '${{ matrix.itens }}'
+      - name: Remover pelo winget
         run: |
-          ikersetup aplicar tema barra gh claude-code claude rscode chrome teclas
-          if ($LASTEXITCODE) { exit 1 }
-          if ($env:RUNNER_ARCH -eq 'X64' -and -not (Test-Path "$env:LOCALAPPDATA\Programs\RSCode\rscode.exe")) { exit 1 }
-          ikersetup aplicar rscode # de novo: deve dizer que já estava
+          winget uninstall --id IkerBrandao.IkerSetup --disable-interactivity
+          if ($LASTEXITCODE -or (Get-Command ikersetup -ErrorAction Ignore)) { exit 1 }
       - name: Instalar pelo install.ps1
         shell: powershell # a versão 5.1, que vem com o Windows
         run: |
@@ -106,3 +109,9 @@ jobs:
           $script -replace '(?m)^ikersetup\s*$', 'ikersetup --version' | Invoke-Expression
           if (-not (Test-Path "$env:LOCALAPPDATA\IkerSetup\bin\ikersetup.exe")) { exit 1 }
           if ([Environment]::GetEnvironmentVariable('Path', 'User') -notlike '*IkerSetup\bin*') { exit 1 }
+      - name: Remover pelo uninstall.ps1
+        shell: powershell
+        run: |
+          Get-Content uninstall.ps1 -Raw | Invoke-Expression
+          if (Test-Path "$env:LOCALAPPDATA\IkerSetup") { exit 1 }
+          if ([Environment]::GetEnvironmentVariable('Path', 'User') -like '*IkerSetup*') { exit 1 }
