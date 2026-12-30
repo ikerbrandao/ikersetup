@@ -1,0 +1,42 @@
+name: Sondar programas (temporário)
+on: { push: { branches: ["claude/**"] } }
+permissions: { contents: read }
+jobs:
+  buscar:
+    runs-on: windows-latest
+    steps:
+      - run: |
+          foreach ($q in 'codex', 'Mozilla.Firefox', 'tor browser', 'Discord.Discord', 'Anthropic') { "### $q"; winget search $q --source winget --accept-source-agreements | Select-Object -Last 25 }
+          exit 0
+  sondar:
+    strategy:
+      fail-fast: false
+      matrix:
+        windows: [windows-latest, windows-11-arm]
+        id: [Mozilla.Firefox, TorProject.TorBrowser, OpenAI.Codex, Valve.Steam, EpicGames.EpicGamesLauncher, Discord.Discord, OBSProject.OBSStudio, Anthropic.Claude, Anthropic.ClaudeCode]
+    runs-on: ${{ matrix.windows }}
+    timeout-minutes: 15
+    steps:
+      - name: winget
+        run: |
+          if (-not (Get-Command winget -ErrorAction Ignore)) { Install-Module Microsoft.WinGet.Client -Force -Scope CurrentUser; Repair-WinGetPackageManager -Latest -Force }
+          "$env:LOCALAPPDATA\Microsoft\WindowsApps" >> $env:GITHUB_PATH
+      - name: sonda
+        run: |
+          $id = '${{ matrix.id }}'
+          function Pastas { Get-ChildItem $env:APPDATA, $env:LOCALAPPDATA, "$env:LOCALAPPDATA\Programs", "$env:LOCALAPPDATA\Packages", $env:USERPROFILE, "$env:USERPROFILE\Desktop", $env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:ProgramData -Force -ErrorAction Ignore | ForEach-Object FullName }
+          function Novas($antes) { Pastas | Where-Object { $_ -notin $antes } | ForEach-Object { "   + $_" } }
+          "@@ $id $env:RUNNER_ARCH"
+          winget show --exact --id $id --source winget --accept-source-agreements | Select-String 'Version:|Installer Type|Installer Url|Locale'
+          $antes = Pastas
+          $t = Get-Date
+          winget install --exact --id $id --source winget --silent --no-upgrade --disable-interactivity --accept-package-agreements --accept-source-agreements | Select-String 'Found|Downloading|Success|fail|error|exit' 
+          "instalar: 0x$('{0:X8}' -f $LASTEXITCODE) em $([int]((Get-Date) - $t).TotalSeconds)s"
+          "depois de instalar"; Novas $antes
+          winget list --exact --id $id --accept-source-agreements | Select-Object -Last 2
+          "processos: " + ((Get-Process | Where-Object ProcessName -match 'firefox|tor|codex|steam|epic|discord|obs|claude' | ForEach-Object ProcessName | Select-Object -Unique) -join ', ')
+          winget uninstall --exact --id $id --source winget --silent --disable-interactivity --accept-source-agreements | Select-String 'Found|Success|fail|error|exit|No installed'
+          "desinstalar: 0x$('{0:X8}' -f $LASTEXITCODE)"
+          Start-Sleep 5
+          "sobrou"; Novas $antes
+          exit 0
