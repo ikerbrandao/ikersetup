@@ -70,32 +70,16 @@ jobs:
           if ((ikersetup teclas status) -ne 'ligadas') { exit 1 }
       - name: Aparência e programas
         run: |
-          ikersetup aplicar tema barra gh claude-code claude vscode chrome teclas
+          ikersetup aplicar tema barra chrome teclas
           if ($LASTEXITCODE) { exit 1 }
-      - name: Fotos (temporário)
+      - uses: actions/checkout@v4
+        with: { clean: false, path: repo }
+      - name: Roteiro (temporário)
+        working-directory: repo
         run: |
-          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          function Foto($nome) {
-            $t = [System.Windows.Forms.SystemInformation]::VirtualScreen
-            $b = New-Object System.Drawing.Bitmap $t.Width, $t.Height
-            [System.Drawing.Graphics]::FromImage($b).CopyFromScreen($t.Location, [System.Drawing.Point]::Empty, $t.Size)
-            $b.Save("$PWD\$nome.png")
-          }
-          Foto 1-area-de-trabalho
-          Start-Process conhost.exe -ArgumentList 'powershell -NoProfile -NoExit -Command ikersetup'
-          Start-Sleep 6; Foto 2-menu
-          [System.Windows.Forms.SendKeys]::SendWait('t'); Start-Sleep 2; Foto 3-teclas
-          Start-Process 'ms-settings:defaultapps?registeredAppMachine=Google%20Chrome'
-          Start-Sleep 10; Foto 4-chrome
-          if (Test-Path "$env:ProgramFiles\Windows Defender\MpCmdRun.exe") {
-            Expand-Archive dist/ikersetup-windows-x64.zip "$PWD\varredura" -Force
-            & "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -Scan -ScanType 3 -File "$PWD\varredura" -DisableRemediation
-          }
-          Get-Process ikersetup-keys | Format-List WorkingSet64, PrivateMemorySize64, CPU
-          Get-ItemProperty 'HKLM:\SOFTWARE\RegisteredApplications' | Out-String
-          (Get-CimInstance Win32_OperatingSystem).Caption
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: fotos-${{ matrix.windows }}
-          path: "*.png"
+          (Get-CimInstance Win32_OperatingSystem | % { "$($_.Caption) $($_.BuildNumber)" })
+          $c = Start-Process conhost.exe -ArgumentList 'powershell -NoProfile -ExecutionPolicy Bypass -File .github/temp/roteiro.ps1' -PassThru
+          for ($i = 0; $i -lt 60 -and -not (Test-Path tela-7-religadas.txt); $i++) { Start-Sleep 1 }
+          powershell -NoProfile -ExecutionPolicy Bypass -File .github/temp/clicar.ps1
+          $c.WaitForExit(15000) | Out-Null
+          Get-Content tela-*.txt -Encoding utf8
