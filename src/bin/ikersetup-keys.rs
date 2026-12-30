@@ -75,7 +75,8 @@ fn main() {
         if GetLastError() == ERROR_ALREADY_EXISTS {
             return;
         }
-        let parar = CreateEventW(null(), 1, 0, evento.as_ptr());
+        // Rearma sozinho: um pedido antigo não pode derrubar a próxima partida.
+        let parar = CreateEventW(null(), 0, 0, evento.as_ptr());
         LIGADOS.set(pares::ligados());
 
         // Todo o teclado do sistema passa por aqui: com a CPU ocupada, esta
