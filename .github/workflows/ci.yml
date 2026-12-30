@@ -35,6 +35,11 @@ jobs:
             Start-Sleep 1
           }
       - run: cargo test --locked
+      - name: Repetir (temporário)
+        if: always()
+        run: |
+          foreach ($i in 1..10) { cargo test --locked --test teclas 2>&1 | Select-String 'panicked|foco|left:|right:|assertion|test result' -Context 0,1 }
+          exit 0
 
   empacotar:
     runs-on: windows-latest

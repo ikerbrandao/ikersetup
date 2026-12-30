@@ -134,9 +134,12 @@ fn engolir(tecla: &KBDLLHOOKSTRUCT) -> bool {
     else {
         return false;
     };
-    ENGOLIDA.set(vk);
-    digitar(PARES[atalho.par].abre, PARES[atalho.par].fecha);
-    true
+    // Se o Windows recusar o envio, a tecla original segue seu caminho.
+    let digitou = digitar(PARES[atalho.par].abre, PARES[atalho.par].fecha);
+    if digitou {
+        ENGOLIDA.set(vk);
+    }
+    digitou
 }
 
 fn apertada(vk: u16) -> bool {
@@ -201,7 +204,7 @@ fn produz(atalho: &Atalho, caractere: u16, layout: HKL) -> bool {
     quantidade == 1 && saida[0] == caractere
 }
 
-fn digitar(abre: char, fecha: char) {
+fn digitar(abre: char, fecha: char) -> bool {
     // Para digitar "(" o Shift está apertado, e Shift+Esquerda selecionaria
     // texto em vez de mover o cursor. Soltamos e devolvemos no fim.
     let seguradas = [VK_RMENU, VK_LMENU, VK_RCONTROL, VK_LCONTROL, VK_RSHIFT, VK_LSHIFT]
@@ -217,7 +220,7 @@ fn digitar(abre: char, fecha: char) {
     entrada.push(tecla(VK_LEFT, 0));
     entrada.push(tecla(VK_LEFT, KEYEVENTF_KEYUP));
     entrada.extend(seguradas.rev().map(|vk| tecla(vk, 0)));
-    unsafe { SendInput(entrada.len() as u32, entrada.as_ptr(), size_of::<INPUT>() as i32) };
+    unsafe { SendInput(entrada.len() as u32, entrada.as_ptr(), size_of::<INPUT>() as i32) != 0 }
 }
 
 fn tecla(vk: u16, opcoes: u32) -> INPUT {

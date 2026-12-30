@@ -59,6 +59,12 @@ impl Editor {
         };
         assert!(!janela.is_null());
         let editor = Self(janela);
+        editor.focar();
+        editor
+    }
+
+    fn focar(&self) {
+        let janela = self.0;
         let inicio = Instant::now();
         while unsafe { GetForegroundWindow() } != janela {
             assert!(
@@ -72,10 +78,15 @@ impl Editor {
                 SendInput(alt.len() as u32, alt.as_ptr(), size_of::<INPUT>() as i32);
                 SetForegroundWindow(janela);
             }
-            editor.processar(50);
+            self.processar(50);
         }
         unsafe { SetFocus(janela) };
-        editor
+    }
+
+    /// Sem o foco, a digitação foi parar em outro lugar e o resultado não vale.
+    fn conferir_foco(&self) {
+        let foco = unsafe { GetForegroundWindow() };
+        assert_eq!(foco, self.0, "o foco foi para \"{}\"", Self(foco).texto());
     }
 
     /// Entrega as mensagens da janela por alguns milissegundos.
@@ -144,6 +155,7 @@ fn digitar(editor: &Editor, eventos: &[INPUT]) {
         editor.processar(10);
     }
     editor.processar(40);
+    editor.conferir_foco();
 }
 
 fn usar_layout(editor: &Editor, id: &str) -> HKL {
