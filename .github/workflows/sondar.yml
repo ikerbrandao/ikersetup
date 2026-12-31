@@ -1,0 +1,30 @@
+name: Sondar (temporário)
+on: { push: { branches: ["claude/**"] } }
+permissions: { contents: read }
+jobs:
+  obs:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo build --release --locked
+      - run: |
+          $pasta = "$env:ProgramFiles\obs-studio"
+          target\release\ikersetup aplicar obs | Select-Object -Last 8
+          Start-Process "$pasta\bin\64bit\obs64.exe" -WorkingDirectory "$pasta\bin\64bit"; Start-Sleep 20
+          $r = [Diagnostics.Stopwatch]::StartNew()
+          function Marca($o) { "{0,7:N1}s  {1}" -f $r.Elapsed.TotalSeconds, $o }
+          function Estado {
+            $n = if ([IO.Directory]::Exists($pasta)) { [IO.Directory]::GetFiles($pasta, '*', 'AllDirectories').Count } else { 'sem pasta' }
+            $p = (Get-Process | Where-Object { $_.Path -match 'nsu|obs-studio' -or $_.ProcessName -match '^(Un_|Au_|uninst|regsvr)' } | ForEach-Object { "$($_.ProcessName)=$($_.Path)" }) -join '; '
+            Marca "arquivos: $n  processos: [$p]"
+          }
+          Estado
+          target\release\ikersetup limpar --sim | Select-String 'Removendo|OBS'
+          Marca 'limpar voltou'
+          1..5 | ForEach-Object { Estado; Start-Sleep -Milliseconds 500 }
+          foreach ($d in $env:APPDATA, $env:LOCALAPPDATA, "$env:LOCALAPPDATA\Programs", $env:USERPROFILE, $env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:ProgramData) { $null = Get-ChildItem $d -Force -ErrorAction Ignore; Marca "listou $d" }
+          $null = Get-CimInstance Win32_Process; Marca 'Get-CimInstance'
+          Estado
+          Get-Process | Sort-Object CPU -Descending | Select-Object -First 6 | ForEach-Object { "   $($_.ProcessName) $([int]$_.CPU)s" }
+          exit 0
