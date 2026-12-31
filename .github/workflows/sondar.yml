@@ -2,39 +2,43 @@ name: Sondar (temporário)
 on: { push: { branches: ["claude/**"] } }
 permissions: { contents: read }
 jobs:
-  preso:
-    runs-on: ${{ matrix.so }}
-    timeout-minutes: 14
+  desinstalador:
+    runs-on: windows-latest
+    timeout-minutes: 8
     strategy:
       fail-fast: false
       matrix:
-        so: [windows-latest]
-        vez: [1, 2]
         item: [obs, steam, firefox]
-        versao: [novo]
-        include: [{ so: windows-latest, item: obs, versao: velho, vez: 3 }]
+        segurar: [tudo, parte]
     steps:
-      - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
-      - run: |
-          if ('${{ matrix.versao }}' -eq 'velho') { git checkout -q 11ebccd }
-          cargo build --release --locked; Copy-Item target\release\ikersetup.exe teste.exe
       - run: |
           $r = [Diagnostics.Stopwatch]::StartNew()
-          function Marca($o) { "@{0,6:N1}s  {1}" -f $r.Elapsed.TotalSeconds, $o }
-          function Processos { (Get-CimInstance Win32_Process | Where-Object { $_.Name -match '^(un_|au_|uninst|helper)' } | ForEach-Object { "$($_.Name) em $($_.ExecutablePath)" }) -join ' || ' }
+          function Marca($o) { "@{0,7:N2}s  {1}" -f $r.Elapsed.TotalSeconds, $o }
+          $id = @{ obs = 'OBSProject.OBSStudio'; steam = 'Valve.Steam'; firefox = 'Mozilla.Firefox.pt-BR' }['${{ matrix.item }}']
           $d = @{ obs = "$env:ProgramFiles\obs-studio\uninstall.exe"; steam = "${env:ProgramFiles(x86)}\Steam\uninstall.exe"; firefox = "$env:ProgramFiles\Mozilla Firefox\uninstall\helper.exe" }['${{ matrix.item }}']
+          $raiz = if ('${{ matrix.item }}' -eq 'firefox') { Split-Path (Split-Path $d) } else { Split-Path $d }
           if (Test-Path $d) { Start-Process $d -ArgumentList '/S'; for ($i = 0; $i -lt 60 -and (Test-Path $d); $i++) { Start-Sleep 1 } }
-          .\teste.exe aplicar ${{ matrix.item }} | Select-String '^  (ok|x) '
-          Marca "existe: $(Test-Path $d)"
+          winget install --exact --id $id --source winget --silent --disable-interactivity --accept-source-agreements --accept-package-agreements | Select-Object -Last 1
+          function Estado { "arquivos: $(@(Get-ChildItem $raiz -Recurse -File -Force -ErrorAction Ignore).Count); existe: $(Test-Path $d)" }
+          function Rodar($nome) {
+            $p = Start-Process $d -ArgumentList '/S' -PassThru; $null = $p.Handle; Marca "$nome comecou"
+            $vistos = @{}; $fim = [Diagnostics.Stopwatch]::StartNew()
+            while ($fim.Elapsed.TotalSeconds -lt 6) {
+              $vivos = Get-Process | Where-Object { $_.Id -eq $p.Id -or $_.Name -match '^(un|au_)' }
+              foreach ($v in $vivos) { if (-not $vistos[$v.Id]) { $vistos[$v.Id] = 1; Marca "   nasceu $($v.Name) $($v.Id)" } }
+              foreach ($k in @($vistos.Keys)) { if ($vistos[$k] -eq 1 -and $k -notin $vivos.Id) { $vistos[$k] = 2; Marca "   morreu $k" } }
+              if ($vivos) { $fim.Restart() }
+              if ($r.Elapsed.TotalSeconds -gt 400) { break }
+            }
+            Marca "$nome codigo $($p.ExitCode); $(Estado)"
+          }
+          Marca (Estado)
           $trava = [IO.File]::Open($d, 'Open', 'Read', 'Read')
-          $p = Start-Process .\teste.exe -ArgumentList 'limpar', '--sim' -PassThru -NoNewWindow -RedirectStandardOutput saida.txt
-          $null = $p.Handle
-          $c = [Diagnostics.Stopwatch]::StartNew(); while (-not (Get-Process Un_*, Au_* -ErrorAction Ignore) -and $c.Elapsed.TotalSeconds -lt 3) { Start-Sleep -Milliseconds 10 }
-          Marca "copia abriu: $(Processos)"
-          while ((Get-Process Un_*, Au_* -ErrorAction Ignore) -and $r.Elapsed.TotalSeconds -lt 500) { Start-Sleep -Milliseconds 20 }
-          $trava.Close(); Marca "soltei; existe: $(Test-Path $d); processos: $(Processos)"
-          $acabou = $p.WaitForExit(120000)
-          Marca "limpar acabou: $acabou saida: $($p.ExitCode); existe: $(Test-Path $d); pasta: $(Test-Path (Split-Path $d)); processos: $(Processos); diario: $(Test-Path HKCU:\Software\IkerSetup)"
-          Get-Content saida.txt | Select-String 'Removendo|^  (ok|x) ' | ForEach-Object { "@ $_" }
+          Rodar 'com trava'
+          $trava.Close()
+          Get-ChildItem $raiz -Recurse -File -Force -ErrorAction Ignore | Select-Object -First 4 | ForEach-Object { "@       $($_.FullName)" }
+          "@ temp: $((Get-ChildItem $env:TEMP -Filter '~nsu*' -Recurse -Force -ErrorAction Ignore | ForEach-Object FullName) -join ', ')"
+          if ('${{ matrix.segurar }}' -eq 'parte') { Remove-Item "$env:TEMP\~nsu*" -Recurse -Force -ErrorAction Ignore }
+          Rodar 'sem trava 1'
+          if (Test-Path $d) { Rodar 'sem trava 2' }
           exit 0
