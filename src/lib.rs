@@ -1,3 +1,4 @@
+pub mod ajuda;
 pub mod banner;
 pub mod diario;
 pub mod itens;

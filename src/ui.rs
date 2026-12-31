@@ -18,6 +18,7 @@ use crossterm::{
 };
 
 use crate::{
+    ajuda,
     banner::{self, BANNER},
     itens::{Acao, Desfecho, ITENS, Item},
     limpeza,
@@ -78,8 +79,38 @@ fn tecla_apertada(evento: &Event) -> Option<KeyCode> {
     }
 }
 
-/// Espera a próxima tecla (ou mudança no tamanho da janela, que dá `None`).
+/// Espera a próxima tecla. `None` pede só para desenhar de novo. A barra abre a
+/// ajuda em qualquer tela.
 fn proxima_tecla() -> io::Result<Option<KeyCode>> {
+    let tecla = tecla_ou_redimensionou()?;
+    if tecla == Some(KeyCode::Char('/')) {
+        mostrar_ajuda()?;
+        return Ok(None);
+    }
+    Ok(tecla)
+}
+
+/// Só Esc fecha: quem digitar "/ajuda" e Enter não a vê sumir no mesmo instante.
+fn mostrar_ajuda() -> io::Result<()> {
+    let texto = ajuda::texto();
+    loop {
+        let mut saida = stdout().lock();
+        queue!(saida, MoveTo(0, 0))?;
+        abertura(&mut saida, texto.lines().count() as u16 + 5)?;
+        linha(&mut saida, APAGADO, "")?;
+        for texto in texto.lines() {
+            linha(&mut saida, Color::Reset, &format!("  {texto}"))?;
+        }
+        linha(&mut saida, APAGADO, "")?;
+        rodape(&mut saida, "  Esc voltar")?;
+        if tecla_ou_redimensionou()? == Some(KeyCode::Esc) {
+            return Ok(());
+        }
+    }
+}
+
+/// A próxima tecla, ou `None` se a janela mudou de tamanho.
+fn tecla_ou_redimensionou() -> io::Result<Option<KeyCode>> {
     loop {
         let evento = event::read()?;
         let tecla = tecla_apertada(&evento);
@@ -249,7 +280,7 @@ fn desenhar_menu(principais: &Lista, total: usize, opcionais: usize) -> io::Resu
     let outras =
         format!("  O opcionais{opcionais}   T teclas inteligentes   L limpar o computador");
     linha(&mut saida, Color::Reset, &outras)?;
-    rodape(&mut saida, "  ↑↓ mover   Espaço marcar   A todos/nenhum   Esc sair")
+    rodape(&mut saida, "  ↑↓ mover   Espaço marcar   A todos/nenhum   / ajuda   Esc sair")
 }
 
 /// A última linha da tela: escreve, limpa o resto e mostra tudo de uma vez.

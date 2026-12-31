@@ -4,7 +4,10 @@
 
 use std::{env, path::Path, process::Command};
 
-use ikersetup::registro::{Raiz, ler_texto};
+use ikersetup::{
+    itens::ITENS,
+    registro::{Raiz, ler_texto},
+};
 
 fn ikersetup(argumentos: &[&str]) -> (bool, String) {
     let saida = Command::new(env!("CARGO_BIN_EXE_ikersetup")).args(argumentos).output().unwrap();
@@ -41,4 +44,19 @@ fn liga_e_desliga_sem_deixar_rastro() {
 #[test]
 fn recusa_item_desconhecido() {
     assert!(!ikersetup(&["aplicar", "inexistente"]).0);
+}
+
+#[test]
+fn a_ajuda_mostra_todos_os_comandos_e_itens() {
+    let (deu_certo, ajuda) = ikersetup(&["/ajuda"]);
+    assert!(deu_certo);
+    for comando in ["aplicar", "limpar", "limpar --sim", "teclas ligar", "teclas desligar"] {
+        assert!(ajuda.contains(&format!("ikersetup {comando}")), "falta {comando}");
+    }
+    for item in &ITENS {
+        assert!(ajuda.split_whitespace().any(|palavra| palavra == item.chave), "{}", item.chave);
+    }
+    for outra in ["ajuda", "--ajuda", "/?", "--help", "-h"] {
+        assert_eq!(ikersetup(&[outra]), (true, ajuda.clone()), "{outra}");
+    }
 }

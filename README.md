@@ -64,6 +64,14 @@ ainda não está no winget. O Iker Setup baixa a versão mais recente do reposit
 só instala se a assinatura digital for a do autor. Em computadores com processador ARM ele é
 pulado, porque o projeto só publica para x64.
 
+## Comandos
+
+```powershell
+ikersetup /ajuda
+```
+
+Mostra todos os comandos e itens. No menu, a tecla **/** abre a mesma lista.
+
 ## Teclas inteligentes
 
 Digite `(` e sai `()`, com o cursor no meio. O mesmo para `[`, `{`, `"` e `'`.
@@ -128,16 +136,12 @@ cargo run
 ```
 
 Para publicar uma versão, ajuste `version` no `Cargo.toml` e crie a release no GitHub com a tag
-`v` + versão (por exemplo, `v0.2.0`). O GitHub Actions testa, anexa o zip e os manifestos do
-winget, e envia a versão ao repositório da Microsoft, que a revisa antes de liberar.
+`v` + versão (por exemplo, `v0.2.0`). O GitHub Actions testa e anexa o zip e os manifestos do
+winget (`winget-manifestos.zip`).
 
-O envio ao winget só acontece se o segredo `WINGET_TOKEN` existir. Para criar, uma vez:
-
-1. Em <https://github.com/settings/tokens>, gere um token **classic** só com a permissão
-   `public_repo` (o wingetcreate não aceita os "fine-grained").
-2. No repositório, em Settings > Secrets and variables > Actions, salve-o como `WINGET_TOKEN`.
-
-Sem o token, extraia `winget-manifestos.zip` da release e envie à mão:
+O winget é atualizado à mão, quando valer a pena: enquanto isso, ele continua entregando a
+última versão enviada, e o `install.ps1` já entrega a nova. Extraia os manifestos da release e
+envie para o repositório da Microsoft, que revisa antes de liberar:
 
 ```powershell
 winget install Microsoft.WingetCreate

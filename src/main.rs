@@ -1,22 +1,11 @@
 use std::{env, io, process::ExitCode};
 
 use ikersetup::{
+    ajuda,
     itens::ITENS,
     teclas,
     ui::{self, Escolha},
 };
-
-const AJUDA: &str = "\
-Uso:
-  ikersetup                     abre o menu
-  ikersetup teclas              gerencia as teclas inteligentes
-  ikersetup teclas ligar        liga (e inicia com o Windows)
-  ikersetup teclas desligar     desliga e remove deste computador
-  ikersetup teclas status       diz se estão ligadas
-  ikersetup aplicar [item...]   aplica sem abrir o menu (sem item, tudo menos os opcionais)
-  ikersetup limpar              desfaz o que ele fez, para devolver o computador
-  ikersetup limpar --sim        o mesmo, sem perguntar
-  ikersetup --version           mostra a versão";
 
 fn main() -> ExitCode {
     let argumentos: Vec<String> = env::args().skip(1).collect();
@@ -68,9 +57,9 @@ fn executar(argumentos: &[&str]) -> io::Result<bool> {
             println!("{}", if teclas::ligadas() { "ligadas" } else { "desligadas" });
         }
         ["--version" | "-V"] => println!("ikersetup {}", env!("CARGO_PKG_VERSION")),
-        ["--help" | "-h"] => println!("{AJUDA}"),
+        ["/ajuda" | "ajuda" | "--ajuda" | "/?" | "--help" | "-h"] => println!("{}", ajuda::texto()),
         _ => {
-            eprintln!("{AJUDA}");
+            eprintln!("Não conheço este comando.\n\n{}", ajuda::texto());
             return Ok(false);
         }
     }

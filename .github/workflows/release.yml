@@ -12,9 +12,6 @@ permissions:
 jobs:
   publicar:
     runs-on: windows-latest
-    env:
-      # Só diz se o token existe; ele mesmo fica restrito ao último passo.
-      TEM_TOKEN: ${{ secrets.WINGET_TOKEN != '' }}
     steps:
       - uses: actions/checkout@v4
       - name: Conferir a tag
@@ -35,13 +32,3 @@ jobs:
           gh release upload $tag (Get-Item dist/*.zip) --clobber
         env:
           GH_TOKEN: ${{ github.token }}
-      # Só acontece se o segredo WINGET_TOKEN existir no repositório (veja o README).
-      - name: Enviar ao winget
-        if: env.TEM_TOKEN == 'true'
-        run: |
-          winget install --exact --id Microsoft.WingetCreate --source winget --silent --disable-interactivity --accept-package-agreements --accept-source-agreements
-          $env:Path += ";$env:LOCALAPPDATA\Microsoft\WindowsApps;$env:LOCALAPPDATA\Microsoft\WinGet\Links"
-          wingetcreate submit --no-open --prtitle "IkerBrandao.IkerSetup $($env:GITHUB_REF_NAME.TrimStart('v'))" dist/winget
-          if ($LASTEXITCODE) { exit 1 }
-        env:
-          WINGET_CREATE_GITHUB_TOKEN: ${{ secrets.WINGET_TOKEN }}
