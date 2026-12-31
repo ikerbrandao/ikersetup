@@ -7,7 +7,7 @@ jobs:
     timeout-minutes: 12
     strategy:
       fail-fast: false
-      matrix: { espera: [2, 8, 15, 22, 30, 38, 45, 60] }
+      matrix: { espera: [6, 9, 12, 15, 18, 21, 24, 28] }
     steps:
       - uses: actions/checkout@v4
       - run: cargo build --release --locked
@@ -23,7 +23,7 @@ jobs:
           Marca "antes: $(Epicos)"
           $inicio = Get-Date
           foreach ($vez in 1..3) {
-            target\release\ikersetup limpar --sim | Select-String 'exit code|feito|falhou'
+            target\release\ikersetup limpar --sim | Select-String 'exit code|feito|falhou|Esperando'
             Marca "vez $vez saida $LASTEXITCODE; depois: $(Epicos)"
             if ($LASTEXITCODE -eq 0) { break }
             Start-Sleep 5

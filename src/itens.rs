@@ -192,7 +192,10 @@ pub static ITENS: [Item; 16] = [
         "Epic Games",
         Programa {
             origem: Origem::Winget("EpicGames.EpicGamesLauncher"),
-            remocao: Remocao::PelaOrigem,
+            remocao: Remocao::PelaOrigemDepoisDe(&[
+                "EpicGamesUpdater.exe",
+                "EpicOnlineServicesInstaller.exe",
+            ]),
             processos: &["EpicGamesLauncher.exe", "EpicWebHelper.exe"],
             rastros: &[
                 Local("EpicGamesLauncher"),

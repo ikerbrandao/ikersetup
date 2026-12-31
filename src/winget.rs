@@ -34,7 +34,7 @@ pub fn desinstalar(id: &str) -> Result<bool, String> {
         0 => Ok(true),
         NAO_ENCONTRADO => Ok(false),
         CANCELADO => Err("remoção cancelada".to_string()),
-        codigo => Err(falha(codigo)),
+        codigo => Err(format!("{}; ou tente limpar de novo", falha(codigo))),
     }
 }
 

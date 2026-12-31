@@ -23,6 +23,9 @@ pub enum Origem {
 pub enum Remocao {
     /// Pelo mesmo caminho por onde veio.
     PelaOrigem,
+    /// Pela origem, mas só quando estes executáveis terminarem: é o programa se
+    /// atualizando, o que impede a remoção e o abre de novo no fim.
+    PelaOrigemDepoisDe(&'static [&'static str]),
     /// Por este desinstalador. Quando o winget o chama, ele abre um assistente
     /// esperando cliques, e o winget diz que deu certo.
     Desinstalador(Rastro),
@@ -90,6 +93,11 @@ impl Programa {
                     || pastas.iter().any(|pasta| executavel.starts_with(pasta))
             });
         };
+        if let Remocao::PelaOrigemDepoisDe(atualizadores) = &self.remocao
+            && nosso.instalado
+        {
+            processos::esperar(atualizadores);
+        }
         fechar();
         let achou = match (&self.remocao, self.winget()) {
             _ if !nosso.instalado => true,
@@ -98,8 +106,12 @@ impl Programa {
                 let caminho = desinstalador.caminho().map_err(|erro| erro.to_string())?;
                 processos::desinstalar(&caminho).map(|()| true)?
             }
-            (Remocao::PelaOrigem, Some(id)) => winget::desinstalar(id)?,
-            (Remocao::PelaOrigem, None) => rscode::desinstalar().map(|()| true)?,
+            (Remocao::PelaOrigem | Remocao::PelaOrigemDepoisDe(_), Some(id)) => {
+                winget::desinstalar(id)?
+            }
+            (Remocao::PelaOrigem | Remocao::PelaOrigemDepoisDe(_), None) => {
+                rscode::desinstalar().map(|()| true)?
+            }
         };
         // O desinstalador do Firefox abre o próprio Firefox, que recriaria o perfil.
         fechar();
