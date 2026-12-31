@@ -14,7 +14,6 @@ use windows_sys::Win32::{
             CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW,
             TH32CS_SNAPPROCESS,
         },
-        ProcessStatus::EnumProcesses,
         Threading::{
             OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE,
             QueryFullProcessImageNameW, TerminateProcess, WaitForSingleObject,
@@ -35,11 +34,15 @@ const ESPERA_ATUALIZAR: Duration = Duration::from_secs(300);
 /// A Steam apaga também os jogos, o que pode demorar.
 const ESPERA_DESINSTALAR: Duration = Duration::from_secs(600);
 
-/// Fecha os programas cujo executável passa no teste. Os que o Windows não deixa
-/// abrir (de outro usuário ou de administrador) ficam como estão.
-pub fn fechar(qual: impl Fn(&Path) -> bool) {
-    para_cada(PROCESS_TERMINATE | PROCESS_SYNCHRONIZE, |processo, executavel| {
-        if qual(executavel) && unsafe { TerminateProcess(processo, 1) } != 0 {
+/// Fecha os programas que passam no teste, que recebe o nome e o caminho atual do
+/// executável. Os que o Windows não deixa abrir (de outro usuário ou de
+/// administrador) ficam como estão.
+///
+/// O nome vale mesmo depois de o Windows Installer remover um programa aberto:
+/// ele troca o executável em uso de lugar e de nome, e o caminho vai junto.
+pub fn fechar(qual: impl Fn(&str, &Path) -> bool) {
+    para_cada(PROCESS_TERMINATE | PROCESS_SYNCHRONIZE, |processo, nome, caminho| {
+        if qual(nome, caminho) && unsafe { TerminateProcess(processo, 1) } != 0 {
             unsafe { WaitForSingleObject(processo, ESPERA) };
         }
     });
@@ -48,8 +51,7 @@ pub fn fechar(qual: impl Fn(&Path) -> bool) {
 /// Espera estes executáveis terminarem e o programa que eles atualizam reabrir.
 pub fn esperar(executaveis: &[&str]) {
     let trabalhando = || {
-        let abertos = nomes();
-        executaveis.iter().any(|nome| abertos.iter().any(|a| a.eq_ignore_ascii_case(nome)))
+        abertos().iter().any(|(_, nome)| executaveis.iter().any(|e| nome.eq_ignore_ascii_case(e)))
     };
     if !trabalhando() {
         return;
@@ -62,52 +64,41 @@ pub fn esperar(executaveis: &[&str]) {
     thread::sleep(Duration::from_secs(5));
 }
 
-/// Os nomes de todos os processos, inclusive os que o Windows não deixa abrir,
-/// como um atualizador rodando como serviço.
-fn nomes() -> Vec<String> {
-    let mut nomes = Vec::new();
-    unsafe {
-        let foto = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-        if foto == INVALID_HANDLE_VALUE {
-            return nomes;
-        }
-        let mut processo =
-            PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..std::mem::zeroed() };
-        let mut achou = Process32FirstW(foto, &mut processo);
-        while achou != 0 {
-            let nome = processo.szExeFile.split(|&letra| letra == 0).next().unwrap_or_default();
-            nomes.push(String::from_utf16_lossy(nome));
-            achou = Process32NextW(foto, &mut processo);
-        }
-        CloseHandle(foto);
-    }
-    nomes
-}
-
-fn para_cada(acesso: u32, mut acao: impl FnMut(HANDLE, &Path)) {
-    for id in abertos() {
+fn para_cada(acesso: u32, mut acao: impl FnMut(HANDLE, &str, &Path)) {
+    for (id, nome) in abertos() {
         unsafe {
             let processo = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | acesso, 0, id);
             if processo.is_null() {
                 continue;
             }
             if let Some(caminho) = executavel(processo) {
-                acao(processo, &caminho);
+                acao(processo, &nome, &caminho);
             }
             CloseHandle(processo);
         }
     }
 }
 
-fn abertos() -> Vec<u32> {
-    let mut ids = vec![0u32; 8192];
-    let mut bytes = 0;
-    let tamanho = (ids.len() * size_of::<u32>()) as u32;
-    match unsafe { EnumProcesses(ids.as_mut_ptr(), tamanho, &mut bytes) } {
-        0 => ids.clear(),
-        _ => ids.truncate(bytes as usize / size_of::<u32>()),
+/// O número e o nome de todos os processos, inclusive os que o Windows não deixa
+/// abrir, como um atualizador rodando como serviço.
+fn abertos() -> Vec<(u32, String)> {
+    let mut abertos = Vec::new();
+    unsafe {
+        let foto = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if foto == INVALID_HANDLE_VALUE {
+            return abertos;
+        }
+        let mut processo =
+            PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..std::mem::zeroed() };
+        let mut achou = Process32FirstW(foto, &mut processo);
+        while achou != 0 {
+            let nome = processo.szExeFile.split(|&letra| letra == 0).next().unwrap_or_default();
+            abertos.push((processo.th32ProcessID, String::from_utf16_lossy(nome)));
+            achou = Process32NextW(foto, &mut processo);
+        }
+        CloseHandle(foto);
     }
-    ids
+    abertos
 }
 
 unsafe fn executavel(processo: HANDLE) -> Option<PathBuf> {
@@ -157,20 +148,34 @@ pub fn desinstalar(desinstalador: &Path) -> Result<(), String> {
 /// `%TEMP%\~nsu…`, que pode levar minutos apagando os arquivos.
 fn copia_trabalhando() -> bool {
     let mut achou = false;
-    para_cada(0, |_, executavel| {
-        achou |= executavel.to_string_lossy().contains(r"\~nsu");
+    para_cada(0, |_, _, caminho| {
+        achou |= caminho.to_string_lossy().contains(r"\~nsu");
     });
     achou
 }
 
 #[cfg(test)]
 mod testes {
-    use super::nomes;
+    use std::{env, fs, process::Command};
+
+    use super::fechar;
 
     #[test]
-    fn acha_o_proprio_processo_pelo_nome() {
-        let este = std::env::current_exe().unwrap();
-        let este = este.file_name().unwrap().to_string_lossy();
-        assert!(nomes().iter().any(|nome| nome.eq_ignore_ascii_case(&este)));
+    fn fecha_um_programa_que_trocou_de_nome_enquanto_rodava() {
+        let pasta = env::temp_dir().join(format!("ikersetup-teste-{}", std::process::id()));
+        let (antes, depois) = (pasta.join("ikersetup-aberto.exe"), pasta.join("4f2a.rbf"));
+        fs::create_dir_all(&pasta).unwrap();
+        let sistema = env::var("SystemRoot").unwrap();
+        fs::copy(format!(r"{sistema}\System32\ping.exe"), &antes).unwrap();
+        let mut aberto = Command::new(&antes).args(["-n", "60", "127.0.0.1"]).spawn().unwrap();
+        fs::rename(&antes, &depois).unwrap();
+
+        fechar(|nome, _| nome == "ikersetup-aberto.exe");
+
+        let terminou = aberto.try_wait().unwrap().is_some();
+        let _ = aberto.kill();
+        let _ = aberto.wait();
+        fs::remove_dir_all(&pasta).unwrap();
+        assert!(terminou);
     }
 }

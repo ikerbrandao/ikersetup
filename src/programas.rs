@@ -87,8 +87,7 @@ impl Programa {
             pastas.push(pasta);
         }
         let fechar = || {
-            processos::fechar(|executavel| {
-                let nome = executavel.file_name().unwrap_or_default();
+            processos::fechar(|nome, executavel| {
                 self.processos.iter().any(|processo| nome.eq_ignore_ascii_case(processo))
                     || pastas.iter().any(|pasta| executavel.starts_with(pasta))
             });
