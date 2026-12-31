@@ -78,26 +78,13 @@ impl Programa {
     /// não existiam antes de nós. Devolve `false` se o winget já não o achou.
     pub fn remover(&self, item: &str, nosso: &diario::Programa) -> Result<bool, String> {
         let rastros: Vec<&Rastro> = self.rastros.iter().filter(|r| nosso.tem(r)).collect();
-        // Pela pasta também: o Tor Browser, por exemplo, roda como firefox.exe.
-        let mut pastas: Vec<PathBuf> = rastros.iter().filter_map(|r| r.caminho().ok()).collect();
-        if let Remocao::Desinstalador(desinstalador) = &self.remocao
-            && let Some(pasta) =
-                desinstalador.caminho().ok().and_then(|c| c.parent().map(Path::to_path_buf))
-        {
-            pastas.push(pasta);
-        }
-        let fechar = || {
-            processos::fechar(|nome, executavel| {
-                self.processos.iter().any(|processo| nome.eq_ignore_ascii_case(processo))
-                    || pastas.iter().any(|pasta| executavel.starts_with(pasta))
-            });
-        };
+        let deste = self.processos_dele(nosso);
         if let Remocao::PelaOrigemDepoisDe(atualizadores) = &self.remocao
             && nosso.instalado
         {
             processos::esperar(atualizadores);
         }
-        fechar();
+        processos::fechar(&deste);
         let achou = match (&self.remocao, self.winget()) {
             _ if !nosso.instalado => true,
             (Remocao::Pasta(_), _) => true,
@@ -120,7 +107,7 @@ impl Programa {
             }
         };
         // O desinstalador do Firefox abre o próprio Firefox, que recriaria o perfil.
-        fechar();
+        processos::fechar(&deste);
         // Se um não sair, os outros ainda saem.
         let falhas: Vec<String> = rastros
             .iter()
@@ -132,6 +119,24 @@ impl Programa {
         }
         diario::esquecer(item).map_err(|erro| erro.to_string())?;
         Ok(achou)
+    }
+
+    /// O teste que reconhece os processos do programa, pelo nome e pelo caminho.
+    pub fn processos_dele(&self, nosso: &diario::Programa) -> impl Fn(&str, &Path) -> bool + use<> {
+        // Pela pasta também: o Tor Browser, por exemplo, roda como firefox.exe.
+        let rastros = self.rastros.iter().filter(|r| nosso.tem(r));
+        let mut pastas: Vec<PathBuf> = rastros.filter_map(|r| r.caminho().ok()).collect();
+        if let Remocao::Desinstalador(desinstalador) = &self.remocao
+            && let Some(pasta) =
+                desinstalador.caminho().ok().and_then(|c| c.parent().map(Path::to_path_buf))
+        {
+            pastas.push(pasta);
+        }
+        let processos = self.processos;
+        move |nome, executavel| {
+            processos.iter().any(|processo| nome.eq_ignore_ascii_case(processo))
+                || pastas.iter().any(|pasta| executavel.starts_with(pasta))
+        }
     }
 
     /// O pacote no winget, ou `None` se o programa vem de outro lugar.

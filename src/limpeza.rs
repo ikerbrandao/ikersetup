@@ -3,7 +3,7 @@
 use crate::{
     diario,
     itens::{Acao, Desfecho, ITENS, Item},
-    navegador, sistema, teclas,
+    navegador, processos, sistema, teclas,
 };
 
 /// Se não sobrou nada a desfazer, apaga também o diário e as preferências.
@@ -12,6 +12,21 @@ pub fn encerrar() -> std::io::Result<()> {
         return Ok(());
     }
     diario::encerrar()
+}
+
+/// Fecha de uma vez os programas que vão sair: um aberto atrasa a remoção dos
+/// outros, e a Epic numa máquina sem placa de vídeo chega a parar a da Steam.
+pub fn fechar_programas(escolhidos: &[usize]) {
+    let deles: Vec<_> = escolhidos
+        .iter()
+        .filter_map(|i| match &ITENS[*i].acao {
+            Acao::Programa(programa) => {
+                Some(programa.processos_dele(&diario::Programa::ler(ITENS[*i].chave)?))
+            }
+            _ => None,
+        })
+        .collect();
+    processos::fechar(|nome, caminho| deles.iter().any(|dele| dele(nome, caminho)));
 }
 
 impl Item {

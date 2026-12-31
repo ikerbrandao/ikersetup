@@ -15,7 +15,7 @@ use windows_sys::Win32::{
             TH32CS_SNAPPROCESS,
         },
         Threading::{
-            OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE,
+            OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE,
             QueryFullProcessImageNameW, TerminateProcess, WaitForSingleObject,
         },
     },
@@ -27,8 +27,9 @@ use windows_sys::Win32::{
 
 use crate::utf16;
 
-/// Quanto esperar cada programa terminar, em milissegundos.
-const ESPERA: u32 = 3000;
+/// O Windows aceita fechar na hora, mas um programa grande, como a Steam, leva
+/// segundos para sair da memória, e o desinstalador dele não anda antes disso.
+const ESPERA_FECHAR: Duration = Duration::from_secs(120);
 /// Um programa se atualizando: leva segundos, ou minutos numa internet lenta.
 const ESPERA_ATUALIZAR: Duration = Duration::from_secs(300);
 /// A Steam apaga também os jogos, o que pode demorar.
@@ -41,22 +42,21 @@ const ESPERA_DESINSTALAR: Duration = Duration::from_secs(600);
 /// O nome vale mesmo depois de o Windows Installer remover um programa aberto:
 /// ele troca o executável em uso de lugar e de nome, e o caminho vai junto.
 pub fn fechar(qual: impl Fn(&str, &Path) -> bool) {
-    let t = Instant::now();
-    for (id, nome) in abertos() {
-        if nome.to_ascii_lowercase().contains("steam") {
-            let p = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE | PROCESS_SYNCHRONIZE, 0, id) };
-            println!("@D {:?} {nome} {id} abriu={} erro={:?} caminho={:?}", t.elapsed(), !p.is_null(), io::Error::last_os_error().raw_os_error(), if p.is_null() { None } else { unsafe { executavel(p) } });
-            unsafe { CloseHandle(p) };
+    let inicio = Instant::now();
+    loop {
+        let mut algum = false;
+        para_cada(PROCESS_TERMINATE, |processo, nome, caminho| {
+            if qual(nome, caminho) {
+                algum = true;
+                // Falha se ele já está terminando, o que só pede mais espera.
+                unsafe { TerminateProcess(processo, 1) };
+            }
+        });
+        if !algum || inicio.elapsed() > ESPERA_FECHAR {
+            return;
         }
+        thread::sleep(Duration::from_millis(100));
     }
-    para_cada(PROCESS_TERMINATE | PROCESS_SYNCHRONIZE, |processo, nome, caminho| {
-        if qual(nome, caminho) {
-            let ok = unsafe { TerminateProcess(processo, 1) };
-            let erro = io::Error::last_os_error().raw_os_error();
-            let espera = if ok != 0 { unsafe { WaitForSingleObject(processo, ESPERA) } } else { 99 };
-            println!("@D {:?} fechar {nome} ok={ok} erro={erro:?} espera={espera}", t.elapsed());
-        }
-    });
 }
 
 /// Espera estes executáveis terminarem e o programa que eles atualizam reabrir.

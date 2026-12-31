@@ -8,7 +8,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        itens: [steam, steam epic]
+        itens: [steam epic]
         vez: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
@@ -36,5 +36,5 @@ jobs:
             Start-Sleep 8
           }
           Marca "fim: $($p.HasExited) codigo $($p.ExitCode)"
-          Get-Content saida.txt | Select-String 'Removendo|^  (ok|x) |@D' | ForEach-Object { "@ $_" }
+          Get-Content saida.txt | Select-String 'Removendo|^  (ok|x) |Fechando' | ForEach-Object { "@ $_" }
           exit 0

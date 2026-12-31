@@ -452,6 +452,8 @@ pub fn limpar(escolhidos: &[usize]) -> io::Result<bool> {
         println!("Não há nada do Iker Setup para desfazer.");
         return Ok(true);
     }
+    println!("  Fechando os programas que vão sair...");
+    limpeza::fechar_programas(escolhidos);
     let deu_certo = executar(escolhidos, Item::desfazer)?;
     limpeza::encerrar()?;
     println!("  Confira à mão: se você entrou com sua conta num navegador que já existia,");
