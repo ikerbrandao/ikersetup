@@ -9,7 +9,7 @@ jobs:
       fail-fast: false
       matrix:
         itens: [steam, steam epic]
-        vez: [1, 2, 3]
+        vez: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
       - run: cargo build --release --locked
@@ -29,11 +29,12 @@ jobs:
           Start-Sleep 45
           Marca "antes: $(Cpu) | nucleos $env:NUMBER_OF_PROCESSORS"
           $p = Start-Process target\release\ikersetup.exe -ArgumentList 'limpar', '--sim' -PassThru -NoNewWindow -RedirectStandardOutput saida.txt; $null = $p.Handle
-          while (-not $p.HasExited -and $r.Elapsed.TotalSeconds -lt 520) {
+          while (-not $p.HasExited -and $r.Elapsed.TotalSeconds -lt 330) {
             $u = Get-CimInstance Win32_Process | Where-Object { $_.Name -match '^(un|uninstall|steam|au_)' }
+            Get-Process Steam -ErrorAction Ignore | ForEach-Object { "@   Steam $($_.Id) saiu=$($_.HasExited) fios=$($_.Threads.Count) $(($_.Threads | Group-Object ThreadState, WaitReason | ForEach-Object { "$($_.Name)x$($_.Count)" }) -join ' ')" }
             Marca "$(($u | ForEach-Object { "$($_.Name)[$($_.ProcessId)<$($_.ParentProcessId) ops=$($_.OtherOperationCount) $($_.CommandLine)]" }) -join ' ; ') | arquivos $(if (Test-Path $s) { [IO.Directory]::GetFiles($s, '*', 'AllDirectories').Count } else { 'sem pasta' }) | $(Cpu)"
             Start-Sleep 8
           }
           Marca "fim: $($p.HasExited) codigo $($p.ExitCode)"
-          Get-Content saida.txt | Select-String 'Removendo|^  (ok|x) ' | ForEach-Object { "@ $_" }
+          Get-Content saida.txt | Select-String 'Removendo|^  (ok|x) |@D' | ForEach-Object { "@ $_" }
           exit 0

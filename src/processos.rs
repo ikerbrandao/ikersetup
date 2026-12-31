@@ -41,9 +41,20 @@ const ESPERA_DESINSTALAR: Duration = Duration::from_secs(600);
 /// O nome vale mesmo depois de o Windows Installer remover um programa aberto:
 /// ele troca o executável em uso de lugar e de nome, e o caminho vai junto.
 pub fn fechar(qual: impl Fn(&str, &Path) -> bool) {
+    let t = Instant::now();
+    for (id, nome) in abertos() {
+        if nome.to_ascii_lowercase().contains("steam") {
+            let p = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE | PROCESS_SYNCHRONIZE, 0, id) };
+            println!("@D {:?} {nome} {id} abriu={} erro={:?} caminho={:?}", t.elapsed(), !p.is_null(), io::Error::last_os_error().raw_os_error(), if p.is_null() { None } else { unsafe { executavel(p) } });
+            unsafe { CloseHandle(p) };
+        }
+    }
     para_cada(PROCESS_TERMINATE | PROCESS_SYNCHRONIZE, |processo, nome, caminho| {
-        if qual(nome, caminho) && unsafe { TerminateProcess(processo, 1) } != 0 {
-            unsafe { WaitForSingleObject(processo, ESPERA) };
+        if qual(nome, caminho) {
+            let ok = unsafe { TerminateProcess(processo, 1) };
+            let erro = io::Error::last_os_error().raw_os_error();
+            let espera = if ok != 0 { unsafe { WaitForSingleObject(processo, ESPERA) } } else { 99 };
+            println!("@D {:?} fechar {nome} ok={ok} erro={erro:?} espera={espera}", t.elapsed());
         }
     });
 }
