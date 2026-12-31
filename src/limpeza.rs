@@ -14,8 +14,9 @@ pub fn encerrar() -> std::io::Result<()> {
     diario::encerrar()
 }
 
-/// Fecha de uma vez os programas que vão sair: um aberto atrasa a remoção dos
-/// outros, e a Epic numa máquina sem placa de vídeo chega a parar a da Steam.
+/// Fecha de uma vez os programas que vão sair, porque um aberto atrasa a remoção dos
+/// outros: a Epic, sem placa de vídeo, ocupa o processador inteiro, e a da Steam
+/// passava de segundos a minutos.
 pub fn fechar_programas(escolhidos: &[usize]) {
     let deles: Vec<_> = escolhidos
         .iter()
