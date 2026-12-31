@@ -1,0 +1,39 @@
+name: Sondar (temporário)
+on: { push: { branches: ["claude/**"] } }
+permissions: { contents: read }
+jobs:
+  preso:
+    runs-on: ${{ matrix.so }}
+    timeout-minutes: 14
+    strategy:
+      fail-fast: false
+      matrix:
+        so: [windows-latest, windows-11-arm]
+        item: [obs, steam, firefox]
+        versao: [novo]
+        include: [{ so: windows-latest, item: obs, versao: velho }]
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - run: |
+          if ('${{ matrix.versao }}' -eq 'velho') { git checkout -q 11ebccd }
+          cargo build --release --locked; Copy-Item target\release\ikersetup.exe teste.exe
+      - run: |
+          $r = [Diagnostics.Stopwatch]::StartNew()
+          function Marca($o) { "@{0,6:N1}s  {1}" -f $r.Elapsed.TotalSeconds, $o }
+          function Processos { (Get-CimInstance Win32_Process | Where-Object { $_.Name -match '^(un_|au_|uninst|helper)' } | ForEach-Object { "$($_.Name) em $($_.ExecutablePath)" }) -join ' || ' }
+          $d = @{ obs = "$env:ProgramFiles\obs-studio\uninstall.exe"; steam = "${env:ProgramFiles(x86)}\Steam\uninstall.exe"; firefox = "$env:ProgramFiles\Mozilla Firefox\uninstall\helper.exe" }['${{ matrix.item }}']
+          if (Test-Path $d) { Start-Process $d -ArgumentList '/S'; for ($i = 0; $i -lt 60 -and (Test-Path $d); $i++) { Start-Sleep 1 } }
+          .\teste.exe aplicar ${{ matrix.item }} | Select-String '^  (ok|x) '
+          Marca "existe: $(Test-Path $d)"
+          $trava = [IO.File]::Open($d, 'Open', 'Read', 'Read')
+          $p = Start-Process .\teste.exe -ArgumentList 'limpar', '--sim' -PassThru -NoNewWindow -RedirectStandardOutput saida.txt
+          $null = $p.Handle
+          for ($i = 0; $i -lt 150 -and -not (Get-Process Un_*, Au_* -ErrorAction Ignore); $i++) { Start-Sleep -Milliseconds 100 }
+          Marca "copia abriu: $(Processos)"
+          while ((Get-Process Un_*, Au_* -ErrorAction Ignore) -and $r.Elapsed.TotalSeconds -lt 500) { Start-Sleep -Milliseconds 20 }
+          $trava.Close(); Marca "soltei; existe: $(Test-Path $d); processos: $(Processos)"
+          $acabou = $p.WaitForExit(120000)
+          Marca "limpar acabou: $acabou saida: $($p.ExitCode); existe: $(Test-Path $d); pasta: $(Test-Path (Split-Path $d)); processos: $(Processos); diario: $(Test-Path HKCU:\Software\IkerSetup)"
+          Get-Content saida.txt | Select-String 'Removendo|^  (ok|x) ' | ForEach-Object { "@ $_" }
+          exit 0

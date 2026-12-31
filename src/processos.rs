@@ -20,7 +20,7 @@ use windows_sys::Win32::{
         },
     },
     UI::{
-        Shell::{SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, ShellExecuteExW},
+        Shell::{SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW},
         WindowsAndMessaging::SW_HIDE,
     },
 };
@@ -109,17 +109,30 @@ unsafe fn executavel(processo: HANDLE) -> Option<PathBuf> {
     (achou != 0).then(|| String::from_utf16_lossy(&texto[..tamanho as usize]).into())
 }
 
-/// Roda um desinstalador NSIS sem perguntas (`/S`), como administrador, e espera
-/// ele terminar. Se já não existir, tudo certo.
+/// Remove um programa pelo desinstalador NSIS dele, que some junto com o programa.
+/// Se já não existir, tudo certo.
 pub fn desinstalar(desinstalador: &Path) -> Result<(), String> {
-    if !desinstalador.exists() {
-        return Ok(());
+    // Às vezes ele termina sem apagar a si mesmo: o arquivo ainda estava em uso
+    // pelo processo que abriu a cópia. Rodar de novo resolve.
+    for _ in 0..2 {
+        if !desinstalador.exists() {
+            return Ok(());
+        }
+        rodar_desinstalador(desinstalador)?;
     }
+    match desinstalador.exists() {
+        true => Err(format!("o desinstalador terminou, mas sobrou {}", desinstalador.display())),
+        false => Ok(()),
+    }
+}
+
+/// Roda sem perguntas (`/S`), como administrador, e espera terminar.
+fn rodar_desinstalador(desinstalador: &Path) -> Result<(), String> {
     let programa = utf16(&desinstalador.to_string_lossy());
     let (verbo, opcoes) = (utf16("runas"), utf16("/S"));
     let mut pedido = SHELLEXECUTEINFOW {
         cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
-        fMask: SEE_MASK_NOASYNC,
+        fMask: SEE_MASK_NOASYNC | SEE_MASK_NOCLOSEPROCESS,
         lpVerb: verbo.as_ptr(),
         lpFile: programa.as_ptr(),
         lpParameters: opcoes.as_ptr(),
@@ -135,7 +148,14 @@ pub fn desinstalar(desinstalador: &Path) -> Result<(), String> {
     }
     println!("  Removendo; pode levar alguns minutos...");
     let inicio = Instant::now();
-    while desinstalador.exists() || copia_trabalhando() {
+    // Só depois de abrir a cópia é que ele termina, então não há intervalo entre os dois.
+    if !pedido.hProcess.is_null() {
+        unsafe {
+            WaitForSingleObject(pedido.hProcess, ESPERA_DESINSTALAR.as_millis() as u32);
+            CloseHandle(pedido.hProcess);
+        }
+    }
+    while copia_trabalhando() {
         if inicio.elapsed() > ESPERA_DESINSTALAR {
             return Err("o desinstalador não terminou".to_string());
         }
@@ -145,13 +165,13 @@ pub fn desinstalar(desinstalador: &Path) -> Result<(), String> {
 }
 
 /// Todo desinstalador NSIS devolve o controle logo e continua numa cópia dele em
-/// `%TEMP%\~nsu…`, que pode levar minutos apagando os arquivos.
+/// `%TEMP%\~nsu…\Un_A.exe`, que pode levar minutos apagando os arquivos. O nome
+/// basta quando o Windows não mostra o caminho (outra conta de administrador).
 fn copia_trabalhando() -> bool {
-    let mut achou = false;
-    para_cada(0, |_, _, caminho| {
-        achou |= caminho.to_string_lossy().contains(r"\~nsu");
-    });
-    achou
+    abertos().iter().any(|(_, nome)| {
+        let nome = nome.to_ascii_lowercase();
+        nome == "au_.exe" || (nome.starts_with("un_") && nome.ends_with(".exe"))
+    })
 }
 
 #[cfg(test)]
