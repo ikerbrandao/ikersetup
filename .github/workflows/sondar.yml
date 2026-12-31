@@ -3,14 +3,18 @@ on: { push: { branches: ["claude/**"] } }
 permissions: { contents: read }
 jobs:
   desinstalador:
-    runs-on: windows-latest
+    runs-on: ${{ matrix.so }}
     timeout-minutes: 8
     strategy:
       fail-fast: false
       matrix:
         item: [obs, steam, firefox]
-        segurar: [tudo, parte]
+        so: [windows-latest, windows-11-arm]
     steps:
+      - if: matrix.so == 'windows-11-arm'
+        run: |
+          if (-not (Get-Command winget -ErrorAction Ignore)) { Install-Module Microsoft.WinGet.Client -Force -Scope CurrentUser; Repair-WinGetPackageManager -Latest -Force }
+          "$env:LOCALAPPDATA\Microsoft\WindowsApps" >> $env:GITHUB_PATH
       - run: |
           $r = [Diagnostics.Stopwatch]::StartNew()
           function Marca($o) { "@{0,7:N2}s  {1}" -f $r.Elapsed.TotalSeconds, $o }
@@ -33,12 +37,16 @@ jobs:
             Marca "$nome codigo $($p.ExitCode); $(Estado)"
           }
           Marca (Estado)
-          $trava = [IO.File]::Open($d, 'Open', 'Read', 'Read')
-          Rodar 'com trava'
-          $trava.Close()
-          Get-ChildItem $raiz -Recurse -File -Force -ErrorAction Ignore | Select-Object -First 4 | ForEach-Object { "@       $($_.FullName)" }
-          "@ temp: $((Get-ChildItem $env:TEMP -Filter '~nsu*' -Recurse -Force -ErrorAction Ignore | ForEach-Object FullName) -join ', ')"
-          if ('${{ matrix.segurar }}' -eq 'parte') { Remove-Item "$env:TEMP\~nsu*" -Recurse -Force -ErrorAction Ignore }
-          Rodar 'sem trava 1'
-          if (Test-Path $d) { Rodar 'sem trava 2' }
+          $programa = @{ obs = "$raiz\bin\64bit\obs64.exe"; steam = "$raiz\steam.exe"; firefox = "$raiz\firefox.exe" }['${{ matrix.item }}']
+          Start-Process $programa -WorkingDirectory (Split-Path $programa); Start-Sleep 15
+          Get-Process | Where-Object { $_.Path -like "$raiz\*" -or $_.Path -like '*\Steam\*' } | Stop-Process -Force -ErrorAction Ignore; Start-Sleep 1
+          $copia = "$env:TEMP\ikersetup-remover.exe"; Copy-Item $d $copia
+          $p = Start-Process $copia -ArgumentList "/S _?=$(Split-Path $d)" -PassThru; $null = $p.Handle; Marca 'comecou'
+          $acabou = $p.WaitForExit(240000)
+          Marca "acabou: $acabou codigo $($p.ExitCode); $(Estado)"
+          "@ vivos: $((Get-Process | Where-Object { $_.Name -match '^(un|au_|helper|ikersetup-)' } | ForEach-Object Name) -join ', ')"
+          Start-Sleep 5; Marca (Estado)
+          Get-ChildItem $raiz -Recurse -Force -ErrorAction Ignore | Select-Object -First 8 | ForEach-Object { "@       $($_.FullName)" }
+          Marca "raiz: $(Test-Path $raiz)"
+          winget list --exact --id $id --source winget --disable-interactivity --accept-source-agreements | Out-Null; "@ winget list: $LASTEXITCODE"
           exit 0
