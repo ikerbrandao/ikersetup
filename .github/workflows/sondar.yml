@@ -8,10 +8,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        so: [windows-latest, windows-11-arm]
+        so: [windows-latest]
+        vez: [1, 2]
         item: [obs, steam, firefox]
         versao: [novo]
-        include: [{ so: windows-latest, item: obs, versao: velho }]
+        include: [{ so: windows-latest, item: obs, versao: velho, vez: 3 }]
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
@@ -29,7 +30,7 @@ jobs:
           $trava = [IO.File]::Open($d, 'Open', 'Read', 'Read')
           $p = Start-Process .\teste.exe -ArgumentList 'limpar', '--sim' -PassThru -NoNewWindow -RedirectStandardOutput saida.txt
           $null = $p.Handle
-          for ($i = 0; $i -lt 150 -and -not (Get-Process Un_*, Au_* -ErrorAction Ignore); $i++) { Start-Sleep -Milliseconds 100 }
+          $c = [Diagnostics.Stopwatch]::StartNew(); while (-not (Get-Process Un_*, Au_* -ErrorAction Ignore) -and $c.Elapsed.TotalSeconds -lt 3) { Start-Sleep -Milliseconds 10 }
           Marca "copia abriu: $(Processos)"
           while ((Get-Process Un_*, Au_* -ErrorAction Ignore) -and $r.Elapsed.TotalSeconds -lt 500) { Start-Sleep -Milliseconds 20 }
           $trava.Close(); Marca "soltei; existe: $(Test-Path $d); processos: $(Processos)"

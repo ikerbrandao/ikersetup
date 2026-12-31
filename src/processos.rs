@@ -114,9 +114,12 @@ unsafe fn executavel(processo: HANDLE) -> Option<PathBuf> {
 pub fn desinstalar(desinstalador: &Path) -> Result<(), String> {
     // Às vezes ele termina sem apagar a si mesmo: o arquivo ainda estava em uso
     // pelo processo que abriu a cópia. Rodar de novo resolve.
-    for _ in 0..2 {
+    for tentativa in 0..2 {
         if !desinstalador.exists() {
             return Ok(());
+        }
+        if tentativa > 0 {
+            thread::sleep(Duration::from_secs(3));
         }
         rodar_desinstalador(desinstalador)?;
     }
