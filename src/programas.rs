@@ -101,9 +101,16 @@ impl Programa {
         let achou = match (&self.remocao, self.winget()) {
             _ if !nosso.instalado => true,
             (Remocao::Pasta(_), _) => true,
-            (Remocao::Desinstalador(desinstalador), _) => {
+            (Remocao::Desinstalador(desinstalador), id) => {
                 let caminho = desinstalador.caminho().map_err(|erro| erro.to_string())?;
-                processos::desinstalar(&caminho).map(|()| true)?
+                processos::desinstalar(&caminho)?;
+                if caminho.exists() {
+                    if id.is_some_and(winget::instalado) {
+                        return Err("o desinstalador terminou sem remover o programa".to_string());
+                    }
+                    processos::apagar_desinstalador(&caminho)?;
+                }
+                true
             }
             (Remocao::PelaOrigem | Remocao::PelaOrigemDepoisDe(_), Some(id)) => {
                 winget::desinstalar(id)?

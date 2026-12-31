@@ -38,22 +38,32 @@ pub fn desinstalar(id: &str) -> Result<bool, String> {
     }
 }
 
+/// Se o Windows ainda tem o pacote como instalado. Na dúvida, sim.
+pub fn instalado(id: &str) -> bool {
+    let saida = comando("list", id).output();
+    saida.map_or(true, |saida| saida.status.code() != Some(NAO_ENCONTRADO as i32))
+}
+
 fn falha(codigo: u32) -> String {
     format!("falhou; para saber o motivo: winget error 0x{codigo:08X}")
 }
 
-fn executar(comando: &str, id: &str, opcoes: &[&str]) -> Result<u32, String> {
-    let saida = Command::new("winget")
-        .args([comando, "--exact", "--id", id, "--source", "winget", "--silent"])
-        .args(["--disable-interactivity", "--accept-source-agreements"])
-        .args(opcoes)
-        .status()
-        .map_err(|erro| match erro.kind() {
-            io::ErrorKind::NotFound => {
-                "winget não encontrado; instale o \"Instalador de Aplicativo\" pela Microsoft Store"
-                    .to_string()
-            }
-            _ => format!("não consegui abrir o winget: {erro}"),
-        })?;
+fn comando(acao: &str, id: &str) -> Command {
+    let mut winget = Command::new("winget");
+    winget
+        .args([acao, "--exact", "--id", id, "--source", "winget"])
+        .args(["--disable-interactivity", "--accept-source-agreements"]);
+    winget
+}
+
+fn executar(acao: &str, id: &str, opcoes: &[&str]) -> Result<u32, String> {
+    let mut winget = comando(acao, id);
+    let saida = winget.arg("--silent").args(opcoes).status().map_err(|erro| match erro.kind() {
+        io::ErrorKind::NotFound => {
+            "winget não encontrado; instale o \"Instalador de Aplicativo\" pela Microsoft Store"
+                .to_string()
+        }
+        _ => format!("não consegui abrir o winget: {erro}"),
+    })?;
     Ok(saida.code().unwrap_or(-1) as u32)
 }
